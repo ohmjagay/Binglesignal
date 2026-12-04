@@ -12,11 +12,11 @@ short=(s,n)=>s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s,
 logo=a=>{const d=a.lg||(/news\.google\./.test(a.u)?'':hostOf(a.u));return `<span class="lg" aria-hidden="true">${esc((a.s||'?').trim().charAt(0).toUpperCase())}${d?`<img src="/api/logo?d=${encodeURIComponent(d)}" alt="" width="16" height="16" loading="lazy" decoding="async" data-fb>`:''}</span>`},
 meta=a=>logo(a)+esc(a.s)+' · '+ago(a.d)+(a.n>1?' · '+plural(a.n,'source'):''),
 nxt=()=>{const n=new Date(),x=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),Math.floor(n.getUTCHours()/6)*6+6,7);return Math.max(1,Math.round((x-n)/36e5))},
-BASE=['startups','ai','tech','business','markets','fintech','msme','india','policy','world','science','auto','health','climate','trending','sports','media'],
+BASE=['startups','ai','tech','business','markets','fintech','smallbiz','cyber','policy','world','science','auto','health','climate','trending','sports','media'],
 OP=['Signal over noise','Read less, know more','Fifteen minutes, zero noise','Start the day ahead of the room','The few things worth your attention','Clarity before the first meeting','Decide with better information','Your edge, curated daily','Context first, headlines second','Built for people who make decisions'],
 FALL=['trending','business','tech','world','policy','science'],
-hreg=g=>g==='IN'?'IN':g==='US'?'US':(g==='EU'||EUROPE.has(g))?'EU':'GL',
-geo=a=>a.r==='GL'||P.geos.some(g=>hreg(g)===a.r)||(a.r==='IN'&&P.sel.includes('india')),
+hreg=g=>g==='US'?'US':(g==='EU'||EUROPE.has(g))?'EU':'GL',
+geo=a=>a.r==='GL'||P.geos.some(g=>hreg(g)===a.r),
 lnk=a=>`href="${safe(a.u)}" target="_blank" rel="noopener noreferrer"`,
 pk=a=>a.y?` data-pk-t="${esc(a.t)}" data-pk-y="${esc(a.y)}" data-pk-s="${esc(a.s)}" data-pk-u="${safe(a.u)}"`:'',
 row=(e,big)=>{const a=e.a;return `<a class="row" ${lnk(a)}${pk(a)}>${big&&a.i?`<img src="${esc(a.i)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div><h4 class="serif">${esc(a.t)}</h4>${big&&a.x?`<p>${esc(short(a.x,170))}</p>`:''}<small>${meta(a)}</small></div></a>`};
@@ -103,8 +103,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape')document.body.classList.remov
 document.addEventListener('bs:prefs',()=>{stage=1;render()});
 document.addEventListener('bs:auth',()=>render());
 
-// ---- markets (Sensex, Nifty, Nasdaq...): a card beside the news on a computer, a swipeable strip on a phone. Hidden if the data is unavailable.
-const num=(v,d)=>Number(v).toLocaleString(hreg(P.geos[0]||'US')==='IN'?'en-IN':'en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),
+// ---- markets (S&P 500, Nasdaq, Dow, Treasury yield...): a card beside the news on a computer, a swipeable strip on a phone. Hidden if the data is unavailable.
+const num=(v,d)=>Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),
 mrow=m=>{const d=m.decimals??(m.price<100?2:0),up=m.pct>=0;return{n:esc(m.name),p:num(m.price,d),c:`<span class="${up?'up-c':'dn-c'}">${up?'▲':'▼'} ${Math.abs(m.pct).toFixed(2)}%</span>`}};
 function drawMarkets(){
  if(!MK.length)return;

@@ -95,11 +95,11 @@ async function wrappedUserKey(rawDek = Buffer.alloc(32, 6), rawKek = Buffer.allo
 }
 
 test('Email beta schedule validates IANA time zones and local HH:MM values', () => {
-  assert.equal(isValidBetaSchedule('Asia/Kolkata', '07:00'), true);
+  assert.equal(isValidBetaSchedule('America/New_York', '07:00'), true);
   assert.equal(isValidBetaSchedule('America/New_York', '23:45'), true);
-  assert.equal(isValidBetaSchedule('Asia/Kolkata', '07:07'), false);
+  assert.equal(isValidBetaSchedule('America/New_York', '07:07'), false);
   assert.equal(isValidBetaSchedule('not-a-timezone', '07:00'), false);
-  assert.equal(isValidBetaSchedule('Asia/Kolkata', '24:00'), false);
+  assert.equal(isValidBetaSchedule('America/New_York', '24:00'), false);
 });
 
 test('Email beta mock report is explicitly synthetic and contains no mailbox content', () => {
@@ -283,11 +283,11 @@ test('Migration 005 enables server-only encryption keys and user-scoped encrypte
 
 test('Content summaries require consent, a configured AI endpoint, and an owned mailbox', async () => {
   const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en', {
-    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date()).map((part) => [part.type, part.value]));
   const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
   const beta = {
-    user_id: user.id, enabled: true, timezone: 'Asia/Kolkata',
+    user_id: user.id, enabled: true, timezone: 'America/New_York',
     usage_date: today, daily_messages: 480, summary_usage_date: today, summary_messages: 0,
   };
   const connection = { id: 'cccccccc-0000-0000-0000-000000000003', provider: 'gmail' };
@@ -330,7 +330,7 @@ test('Content summaries require consent, a configured AI endpoint, and an owned 
 });
 
 test('A user cannot create a summary job for another user mailbox', async () => {
-  const beta = { user_id: user.id, enabled: true, timezone: 'Asia/Kolkata', daily_messages: 0, summary_messages: 0 };
+  const beta = { user_id: user.id, enabled: true, timezone: 'America/New_York', daily_messages: 0, summary_messages: 0 };
   const calls = fakeFetch({
     '/auth/v1/user': () => Response.json(user),
     '/rest/v1/subscriptions?': () => Response.json([{ plan: 'pro', status: 'active' }]),
@@ -384,7 +384,7 @@ test('invalid_grant marks only the owned connection as needing reconnection', as
 });
 
 test('Content summary date ranges are validated and limited to 31 calendar days', async () => {
-  const beta = { user_id: user.id, enabled: true, timezone: 'Asia/Kolkata', summary_messages: 0 };
+  const beta = { user_id: user.id, enabled: true, timezone: 'America/New_York', summary_messages: 0 };
   const calls = fakeFetch({
     '/auth/v1/user': () => Response.json(user),
     '/rest/v1/subscriptions?': () => Response.json([{ plan: 'pro', status: 'active' }]),
@@ -407,7 +407,7 @@ test('Content summary date ranges are validated and limited to 31 calendar days'
 });
 
 test('Email beta preview stores only a fixture-backed report for invited Pro users', async () => {
-  const beta = { user_id: user.id, enabled: true, timezone: 'Asia/Kolkata', digest_time: '07:00', pending_messages: 0 };
+  const beta = { user_id: user.id, enabled: true, timezone: 'America/New_York', digest_time: '07:00', pending_messages: 0 };
   let insertedReport = false;
   const calls = fakeFetch({
     '/auth/v1/user': () => Response.json(user),
@@ -517,7 +517,7 @@ test('Summary worker fetches selected Gmail content transiently and stores only 
       provider_cursor: null,
       partial_summaries: [],
     }]),
-    '/rest/v1/email_beta_users?user_id=': () => Response.json([{ user_id: user.id, enabled: true, timezone: 'Asia/Kolkata' }]),
+    '/rest/v1/email_beta_users?user_id=': () => Response.json([{ user_id: user.id, enabled: true, timezone: 'America/New_York' }]),
     '/rest/v1/email_connections?id=': () => Response.json([{
       id: 'cccccccc-0000-0000-0000-000000000003',
       user_id: user.id,
@@ -595,7 +595,7 @@ test('Summary worker reads Outlook inbox text only for the selected summary job'
       provider_cursor: null,
       partial_summaries: [],
     }]),
-    '/rest/v1/email_beta_users?user_id=': () => Response.json([{ user_id: user.id, enabled: true, timezone: 'Asia/Kolkata' }]),
+    '/rest/v1/email_beta_users?user_id=': () => Response.json([{ user_id: user.id, enabled: true, timezone: 'America/New_York' }]),
     '/rest/v1/email_connections?id=': () => Response.json([{
       id: 'ffffffff-0000-0000-0000-000000000006',
       user_id: user.id,

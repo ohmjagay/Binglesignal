@@ -20,7 +20,7 @@ CLOUDFLARE_ACCOUNT_ID=              # [GitHub]
 CLOUDFLARE_API_TOKEN=               # [GitHub] token with Workers AI permission
 YOUTUBE_API_KEY=                    # [GitHub] optional: video keyword search
 
-# --- Payments: PayPal (first choice, US dollars) and Razorpay (behind "Choose another option") ---
+# --- Payments: PayPal in US dollars is the way BingleSignal is paid. Razorpay is LEGACY and OFF unless RAZORPAY_ENABLED=true ---
 # PayPal: full steps in docs/PAYPAL_SETUP.md. Leave all four empty to keep PayPal switched off (the page then works exactly as before).
 PAYPAL_CLIENT_ID=                   # developer.paypal.com -> Apps & Credentials -> your Live app
 PAYPAL_CLIENT_SECRET=
@@ -28,7 +28,8 @@ PAYPAL_WEBHOOK_ID=                  # the ID PayPal shows for the webhook https:
 PAYPAL_PLAN_LITE_MONTHLY=           # P-xxxx  the $5.00 USD monthly plan
 PAYPAL_ENV=                         # empty = live. Write sandbox while testing with PayPal sandbox keys.
 SITE_URL=                           # optional. Empty = https://binglesignal.com (where PayPal sends the customer back to)
-# Razorpay (unchanged):
+# Razorpay (LEGACY, dormant). Leave RAZORPAY_ENABLED empty. It exists only as a rollback; delete these lines once PayPal (or Stripe) is live.
+RAZORPAY_ENABLED=                   # empty = off (the default). Only the exact word true switches the old rupee/GST code back on.
 # Dashboard -> Account & Settings -> API keys; Subscriptions -> Plans; Settings -> Webhooks
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
@@ -72,7 +73,8 @@ EMAIL_FROM=                         # verified sender, e.g. BingleSignal <beta@y
 # --- Briefing delivery (optional) ---
 DELIVERY_EMAIL_PROVIDER=            # resend or ses
 DELIVERY_FROM_EMAIL=                # address verified with the selected provider
-DELIVERY_PHYSICAL_ADDRESS=          # legal mailing address for email footers
+DELIVERY_PHYSICAL_ADDRESS=          # REQUIRED before any email is sent: legal mailing address for email footers (US CAN-SPAM)
+NEWS_EDITIONS=US                    # [GitHub variable] Google News country editions the robot reads. US only by default; add e.g. US,GB for another country.
 DELIVERY_UNSUBSCRIBE_SECRET=        # random secret used to sign unsubscribe links
 PUBLIC_BASE_URL=                    # https://binglesignal.com
 SES_REGION=                         # AWS region containing the verified SES identity

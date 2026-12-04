@@ -1,14 +1,15 @@
 // Live index numbers for the side panel on the homepage:  GET /api/markets  (cached for 5 minutes at the edge).
 // Data comes from Yahoo Finance's public chart feed: no key, no cost, and the quotes are delayed. Name Yahoo as the source wherever it is shown.
 // If the feed ever fails, the endpoint answers 503 and the website simply hides the panel. Nothing else breaks.
-// To change what is shown, edit MARKETS: id (any short word), name (what readers see), symbol (Yahoo's code), region (IN, US or GL), decimals.
+// To change what is shown, edit MARKETS: id (any short word), name (what readers see), symbol (Yahoo's code), region (US or GL), decimals.
 export const MARKETS = [
-  { id: 'sensex', name: 'Sensex', symbol: '^BSESN', region: 'IN' },
-  { id: 'nifty', name: 'Nifty 50', symbol: '^NSEI', region: 'IN' },
-  { id: 'usdinr', name: 'USD/INR', symbol: 'INR=X', region: 'IN', decimals: 2 },
-  { id: 'nasdaq', name: 'Nasdaq', symbol: '^IXIC', region: 'US' },
   { id: 'sp500', name: 'S&P 500', symbol: '^GSPC', region: 'US' },
-  { id: 'brent', name: 'Brent crude', symbol: 'BZ=F', region: 'GL', decimals: 2 },
+  { id: 'nasdaq', name: 'Nasdaq', symbol: '^IXIC', region: 'US' },
+  { id: 'dow', name: 'Dow Jones', symbol: '^DJI', region: 'US' },
+  { id: 'us10y', name: '10-yr Treasury yield', symbol: '^TNX', region: 'US', decimals: 2 },
+  { id: 'wti', name: 'WTI crude', symbol: 'CL=F', region: 'GL', decimals: 2 },
+  { id: 'gold', name: 'Gold', symbol: 'GC=F', region: 'GL', decimals: 0 },
+  { id: 'btc', name: 'Bitcoin', symbol: 'BTC-USD', region: 'GL', decimals: 0 },
 ];
 
 const UA = 'Mozilla/5.0 (compatible; BingleSignalBot/5.0; +https://binglesignal.com)';

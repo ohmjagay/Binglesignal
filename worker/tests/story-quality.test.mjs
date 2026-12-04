@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanHeadline, titleCase, plural, sameStory, dropRepeats } from '../../public/textfmt.js';
 import { CATS } from '../../public/taxonomy.js';
 import {
-  isBlockedPublisher, publisherTier, publisherTrust, publisherDomain, isShoppingNoise, isFluff, OPT_IN_CATEGORIES, inferRegion, mentionsIndia,
+  isBlockedPublisher, publisherTier, publisherTrust, publisherDomain, isShoppingNoise, isFluff, isPromo, isLowValueVideo, OPT_IN_CATEGORIES, inferRegion,
   isGoogleNewsUrl, decodeGoogleNewsUrl, resolveGoogleNewsUrl, mergeStories, pickRepresentative, sanitizeStory,
 } from '../src/story-quality.js';
 
@@ -12,9 +12,9 @@ test('Every headline gets the same style: Title Case, names and acronyms kept, n
   assert.equal(cleanHeadline("Judge blocks construction of Trump's massive arch after federal agency approval", 'BBC News'),
     'Judge Blocks Construction of Trump’s Massive Arch After Federal Agency Approval');
   assert.equal(cleanHeadline('Meta, Google, and TikTok sue California AG over teen social media law'), 'Meta, Google, and TikTok Sue California AG Over Teen Social Media Law');
-  assert.equal(cleanHeadline('SENSEX JUMPS 400 POINTS AS RBI HOLDS REPO RATE; IT STOCKS LEAD'), 'Sensex Jumps 400 Points as RBI Holds Repo Rate; IT Stocks Lead');
-  assert.equal(cleanHeadline('why the iPhone 17 is selling out in India - Mint', 'Mint'), 'Why the iPhone 17 Is Selling Out in India');
-  assert.equal(cleanHeadline('Zomato shares fall 5% after Q2 results | The Economic Times', 'Economic Times'), 'Zomato Shares Fall 5% After Q2 Results');
+  assert.equal(cleanHeadline('Dow jumps 400 points as Fed holds rates; tech stocks lead'), 'Dow Jumps 400 Points as Fed Holds Rates; Tech Stocks Lead');
+  assert.equal(cleanHeadline('why the iPhone 17 is selling out in Texas - Axios', 'Axios'), 'Why the iPhone 17 Is Selling Out in Texas');
+  assert.equal(cleanHeadline('Uber shares fall 5% after Q2 results | The Wall Street Journal', 'The Wall Street Journal'), 'Uber Shares Fall 5% After Q2 Results');
   assert.equal(cleanHeadline('a look at macOS 26 and the new MacBook Pro'), 'A Look at macOS 26 and the New MacBook Pro');
   assert.equal(cleanHeadline('Cost-cutting wave: ex-CEO blames US-China trade war'), 'Cost-Cutting Wave: Ex-CEO Blames US-China Trade War');
   assert.equal(cleanHeadline("'We will not back down,' says minister after talks collapse"), '‘We Will Not Back Down,’ Says Minister After Talks Collapse');
@@ -39,7 +39,7 @@ test('Counts read correctly: 1 story, 2 stories', () => {
 
 test('The same story told twice is spotted; two different stories about one company are not', () => {
   assert.equal(sameStory("Judge blocks construction of Trump's massive arch", "A judge blocks construction of Trump's arch moments after approval"), true);
-  assert.equal(sameStory('Tata Motors Q2 profit jumps', 'Tata Motors launches new EV'), false);
+  assert.equal(sameStory('Ford Q2 profit jumps', 'Ford launches new EV'), false);
   const kept = dropRepeats([{ t: 'Judge blocks Trump arch construction after federal approval' }, { t: 'Trump arch construction blocked by judge after federal approval' }, { t: 'Fed weighs rate cut as inflation cools' }]);
   assert.deepEqual(kept.map((x) => x.t), ['Judge blocks Trump arch construction after federal approval', 'Fed weighs rate cut as inflation cools']);
 });
@@ -48,30 +48,33 @@ test('The same story told twice is spotted; two different stories about one comp
 test('Big known outlets rank above unknown ones, and content farms are blocked', () => {
   assert.equal(publisherTier('Reuters'), 1);
   assert.equal(publisherTier('BBC News'), 2);
-  assert.equal(publisherTier('The Times of India'), 2);
-  assert.equal(publisherTier('Economic Times'), 2);
+  assert.equal(publisherTier('The Wall Street Journal'), 2);
+  assert.equal(publisherTier('Federal Reserve'), 1);
+  assert.equal(publisherTier('The Times of India'), 4, 'outlets we do not curate start as unknown');
   assert.equal(publisherTier('TechCrunch AI'), 3);
   assert.equal(publisherTier('Some Random Blog'), 4);
-  assert.ok(publisherTrust('Reuters') > publisherTrust('Mint') && publisherTrust('Mint') > publisherTrust('TechCrunch') && publisherTrust('TechCrunch') > publisherTrust('Some Random Blog'));
-  assert.equal(publisherDomain('Mint Markets'), 'livemint.com');
+  assert.ok(publisherTrust('Reuters') > publisherTrust('The Wall Street Journal') && publisherTrust('The Wall Street Journal') > publisherTrust('TechCrunch') && publisherTrust('TechCrunch') > publisherTrust('Some Random Blog'));
+  assert.equal(publisherDomain('Wall Street Journal'), 'wsj.com');
   assert.equal(publisherDomain('Unknown Site'), '');
   assert.equal(isBlockedPublisher('Devdiscourse'), true);
   assert.equal(isBlockedPublisher('The News Mill'), true);
+  assert.equal(isBlockedPublisher('The Motley Fool'), true, 'stock-promotion sites are blocked');
+  assert.equal(isBlockedPublisher('Medium'), true, 'an open blogging platform is not a publisher');
   assert.equal(isBlockedPublisher('Reuters'), false);
   for (const name of ['Reuters', 'x', '', undefined]) assert.ok(publisherTier(name) >= 1 && publisherTier(name) <= 4, 'the database only accepts tiers 1 to 4');
 });
 
 // ---------- business relevance ----------
 test('Shopping deals and coupons are removed; real business deals are kept', () => {
-  for (const title of ['Best laptop deals this week: 40% off top brands', 'Amazon Prime Day: best phone deals under ₹20,000', 'Use this coupon code to save on your next order',
+  for (const title of ['Best laptop deals this week: 40% off top brands', 'Amazon Prime Day: best phone deals under $300', 'Use this coupon code to save on your next order',
     'Gift guide: 12 things to buy for your boss', 'Black Friday deals on TVs start early']) assert.equal(isShoppingNoise(title), true, title);
-  for (const title of ['Microsoft agrees $5bn deal to buy cybersecurity firm', 'Tata Motors signs big deal with Tata Steel for EV supply', 'India and US close in on trade deal',
-    'Sensex falls 400 points as discount houses sell', 'Retailers brace for Black Friday sales slump']) assert.equal(isShoppingNoise(title) && !/black friday/i.test(title), false, title);
+  for (const title of ['Microsoft agrees $5bn deal to buy cybersecurity firm', 'Ford signs big deal with Panasonic for EV batteries', 'US and EU close in on trade deal',
+    'Dow falls 400 points as discount houses sell', 'Retailers brace for Black Friday sales slump']) assert.equal(isShoppingNoise(title) && !/black friday/i.test(title), false, title);
 });
 
 test('Zoo animals and horoscopes are fluff, but panda bonds and zoom are not', () => {
   for (const title of ['Hippo at city zoo gives birth to rare calf', 'Today’s horoscope: what the stars say', 'Cute puppy video goes viral']) assert.equal(isFluff(title), true, title);
-  for (const title of ['China sells panda bonds to raise yuan funding', 'Zoom reports record quarterly revenue', 'Sensex ends higher']) assert.equal(isFluff(title), false, title);
+  for (const title of ['China sells panda bonds to raise yuan funding', 'Zoom reports record quarterly revenue', 'Dow ends higher']) assert.equal(isFluff(title), false, title);
 });
 
 test('The list of interests a reader must choose on purpose matches the taxonomy', () => {
@@ -80,19 +83,29 @@ test('The list of interests a reader must choose on purpose matches the taxonomy
 });
 
 // ---------- the real country of a story ----------
-test('A story is only marked India when it is about India', () => {
-  // the bug the tester saw: a US story from The Times of India (or the Indian edition of Google News) was marked India
-  assert.deepEqual(inferRegion({ t: 'Trump’s 250-foot triumphal arch in Washington halted by federal judge', s: 'The Times of India', u: 'https://timesofindia.indiatimes.com/x', g: ['IN'] }), ['US']);
-  assert.deepEqual(inferRegion({ t: 'Judge blocks construction of Donald Trump’s massive arch', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['IN'] }), ['US']);
-  assert.deepEqual(inferRegion({ t: 'Apple unveils new iPhone with faster chip', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['IN'] }), [], 'a neutral global story from the Indian edition is global');
-  assert.deepEqual(inferRegion({ t: 'Heavy rain lashes city, schools shut', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['IN'], local: true }), ['IN'], 'the local top-stories feed keeps its country');
-  assert.deepEqual(inferRegion({ t: 'Sensex jumps 400 points as RBI holds repo rate', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['US'] }), ['IN']);
-  assert.deepEqual(inferRegion({ t: 'US tariffs hit Indian exporters', g: ['IN'] }), [], 'mentions both: global, so every reader can see it');
-  assert.deepEqual(inferRegion({ t: 'Heavy rain lashes city, schools shut', u: 'https://ndtv.com/x', g: ['IN'] }), ['IN'], 'an Indian publisher with no sign of a foreign story stays India');
-  assert.deepEqual(inferRegion({ t: 'Headline high', u: 'https://news.example/high', g: ['IN'] }), ['IN']);
+test('A story is only marked US or EU when it is about the US or Europe', () => {
+  assert.deepEqual(inferRegion({ t: 'Judge blocks construction of Donald Trump’s massive arch', u: 'https://news.google.com/rss/articles/abc?oc=5', g: [] }), ['US']);
+  assert.deepEqual(inferRegion({ t: 'Apple unveils new iPhone with faster chip', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['US'] }), [], 'a neutral story that only came through the US edition is global');
+  assert.deepEqual(inferRegion({ t: 'Heavy rain lashes city, schools shut', u: 'https://news.google.com/rss/articles/abc?oc=5', g: ['US'], local: true }), ['US'], 'the local top-stories feed keeps its country');
+  assert.deepEqual(inferRegion({ t: 'Fed holds rates steady as Wall Street rallies', g: [] }), ['US']);
+  assert.deepEqual(inferRegion({ t: 'US tariffs hit Indian exporters', g: ['US'] }), [], 'mentions two regions: global, so every reader can see it');
+  assert.deepEqual(inferRegion({ t: 'Headline high', u: 'https://news.example/high', g: ['US'] }), ['US'], 'a US publisher with no sign of a foreign story stays US');
   assert.deepEqual(inferRegion({ t: 'Bundesliga title race heats up in Germany', g: [] }), ['EU']);
-  assert.equal(mentionsIndia('Baseball: Judge drives in 3 runs'), false);
-  assert.equal(mentionsIndia('RBI keeps repo rate unchanged'), true);
+});
+
+test('Stock-promotion and content-marketing headlines are removed; real market news is kept', () => {
+  for (const title of ['Nvidia Just Delivered Incredible Results. Buy This Artificial Intelligence (AI) Stock Instead', 'Ideavibes AI Feels Illegal for Shipping an MVP Without Code (Review, 2026)',
+    'NVIDIA After the Sell-Off: A Buying Opportunity or a Value Trap?', 'The ultimate guide to raising a seed round', '5 stocks to buy before the year ends']) assert.equal(isPromo(title), true, title);
+  for (const title of ['Fed holds rates steady as inflation cools', 'Nvidia posts record data-center revenue', 'SEC charges founder in $50m fraud', 'Review of the Fed’s framework due next year']) assert.equal(isPromo(title), false, title);
+});
+
+test('Live streams, shorts and zero-view clips from channels we do not curate are dropped; our own channels keep their live events', () => {
+  assert.equal(isLowValueVideo('IND vs PAK LIVE MATCH Today | Live Commentary', { curated: false, views: 197000 }), true);
+  assert.equal(isLowValueVideo('NDTV Live: US-Iran War | PM Modi', { curated: false, views: 0 }), true);
+  assert.equal(isLowValueVideo('A calm explainer on inflation', { curated: false, views: 40 }), true, 'under 2,000 views from an unknown channel');
+  assert.equal(isLowValueVideo('A calm explainer on inflation', { curated: false, views: 80000 }), false);
+  assert.equal(isLowValueVideo('LIVE: Fed Chair speaks after the rate decision', { curated: true }), false, 'a hand-picked channel may stream an event');
+  assert.equal(isLowValueVideo('Why 2X is not enough for investors #startup #shorts', { curated: true }), true, 'shorts are dropped everywhere');
 });
 
 // ---------- direct links ----------
@@ -162,20 +175,18 @@ test('The homepage story is shown with its direct link and best publisher', () =
 });
 
 // ---------- a saved story, corrected when it is read back ----------
-test('Old saved stories are cleaned when read: junk removed, India label fixed, headline restyled', () => {
+test('Old saved stories are cleaned when read: junk removed, country fixed, headline restyled', () => {
   assert.equal(sanitizeStory({ t: 'Best phone deals: 30% off today', s: 'Gadget Site', k: ['tech'] }), null);
   assert.equal(sanitizeStory({ t: 'A story', s: 'Devdiscourse', k: ['business'] }), null);
+  assert.equal(sanitizeStory({ t: 'Buy This AI Stock Instead Of Nvidia', s: 'Some Site', k: ['markets'] }), null, 'stock promotion is dropped');
   assert.equal(sanitizeStory({ t: 'Hippo at zoo steals the show', s: 'BBC News', k: ['world', 'trending'] }), null, 'fluff with no opt-in interest is dropped');
   const pet = sanitizeStory({ t: 'Hippo at zoo steals the show', s: 'BBC News', k: ['world', 'pets'] });
   assert.deepEqual(pet.k, ['pets'], 'but a reader who chose Pets & Animals still gets it');
-  const arch = sanitizeStory({ t: 'Judge blocks construction of Trump’s massive arch', s: 'The Times of India', u: gnUrl('abc'), k: ['law', 'india', 'trending'], g: ['IN'] });
-  assert.deepEqual(arch.g, ['US']);
-  assert.deepEqual(arch.k, ['law', 'trending'], 'no India label on a US story');
+  const arch = sanitizeStory({ t: 'Judge blocks construction of Trump’s massive arch', s: 'The Washington Post', u: gnUrl('abc'), k: ['law', 'trending'], g: ['EU'] });
+  assert.deepEqual(arch.g, ['US'], 'the story says US, whatever edition it came through');
+  assert.deepEqual(arch.k, ['law', 'trending']);
   assert.equal(arch.t, 'Judge Blocks Construction of Trump’s Massive Arch');
-  const indian = sanitizeStory({ t: 'RBI keeps repo rate unchanged', s: 'Mint', k: ['markets', 'india'], g: ['IN'] });
-  assert.deepEqual(indian.g, ['IN']);
-  assert.ok(indian.k.includes('india'));
-  const plain = sanitizeStory({ t: 'Quarterly results beat estimates', s: 'Mint', k: ['business'] });
+  const plain = sanitizeStory({ t: 'Quarterly results beat estimates', s: 'Reuters', k: ['business'] });
   assert.equal('g' in plain, false, 'no country means no g at all');
   assert.equal(sanitizeStory(null), null);
 });

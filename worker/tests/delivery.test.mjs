@@ -137,11 +137,11 @@ test('15-minute edition schedule sends email for the generated timezone-local sl
     const url = new URL(input);
     calls.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
     if (url.pathname.endsWith('/claim_due_edition_slots')) return json([{
-      user_id: userId, plan: 'lite', timezone: 'Asia/Kolkata', local_date: '2026-02-01',
+      user_id: userId, plan: 'lite', timezone: 'America/New_York', local_date: '2026-02-01',
       local_slot: '07:00:00', slot_key: edition.slot_key,
     }]);
     if (url.pathname.endsWith('/user_profile_v2')) return json([{
-      user_id: userId, role: 'other', timezone: 'Asia/Kolkata', delivery_channel: 'email',
+      user_id: userId, role: 'other', timezone: 'America/New_York', delivery_channel: 'email',
       delivery_time: '07:00:00', interests: [], blocked_topics: [], muted_sources: [],
     }]);
     if (['/watchlists', '/feedback', '/editions', '/story_clusters'].some(path => url.pathname.endsWith(path))) {
@@ -277,7 +277,7 @@ test('15-minute edition schedule composes EVERY due user (250 users in one slot)
     const url = new URL(input);
     if (url.pathname.endsWith('/claim_due_edition_slots')) {
       claims++;
-      return json(users.map((id) => ({ user_id: id, plan: 'lite', timezone: 'Asia/Kolkata', local_date: '2026-02-01', local_slot: '07:00:00', slot_key: `${id}:2026-02-01:0700` })));
+      return json(users.map((id) => ({ user_id: id, plan: 'lite', timezone: 'America/New_York', local_date: '2026-02-01', local_slot: '07:00:00', slot_key: `${id}:2026-02-01:0700` })));
     }
     if (url.pathname.endsWith('/story_clusters')) {
       clusterQueries++;

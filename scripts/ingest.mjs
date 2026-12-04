@@ -1,4 +1,4 @@
-// BingleSignal ingest engine v6. Public story data is written to Supabase; only a teaser remains public.
+// BingleSignal ingest engine v6 (US edition). Public story data is written to Supabase; only a teaser remains public.
 // Story notes (summaries) are written by DeepSeek. If the AI is unavailable the stories are still published without notes.
 import {writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -9,8 +9,8 @@ import {DeepSeekError} from '../worker/src/deepseek.js';
 import {supabaseKeyHeaders} from '../worker/src/supabase.js';
 import {cleanHeadline} from '../public/textfmt.js';
 // News-quality rules (trusted publishers, no shopping/fluff, the real country of a story, direct links): worker/src/story-quality.js
-import {isBlockedPublisher,isShoppingNoise,isFluff,OPT_IN_CATEGORIES,inferRegion,mentionsIndia,publisherTier,publisherTrust,isGoogleNewsUrl,decodeGoogleNewsUrl,resolveGoogleNewsUrl,mergeStories} from '../worker/src/story-quality.js';
-const [G,I,U,E]=['GL','IN','US','EU'],UA='Mozilla/5.0 (compatible; BingleSignalBot/5.0; +https://binglesignal.com)',HL={n:14,r:20,h:16,b:48,y:96};
+import {isBlockedPublisher,isShoppingNoise,isFluff,isPromo,isLowValueVideo,OPT_IN_CATEGORIES,inferRegion,publisherTier,publisherTrust,isGoogleNewsUrl,decodeGoogleNewsUrl,resolveGoogleNewsUrl,mergeStories} from '../worker/src/story-quality.js';
+const [G,U,E]=['GL','US','EU'],UA='Mozilla/5.0 (compatible; BingleSignalBot/5.0; +https://binglesignal.com)',HL={n:14,r:20,h:16,b:48,y:96};
 // Publisher feeds: ['feed url','Source',region,'default topics',trust 0-1]. Add or remove lines freely.
 const FEEDS=[
 ['https://techcrunch.com/feed/','TechCrunch',G,'tech startups',.8],
@@ -20,20 +20,38 @@ const FEEDS=[
 ['https://feeds.arstechnica.com/arstechnica/index','Ars Technica',G,'tech science',.8],
 ['https://www.technologyreview.com/feed/','MIT Technology Review',G,'ai tech science',.85],
 ['https://venturebeat.com/category/ai/feed/','VentureBeat',G,'ai tech',.7],
-['https://yourstory.com/feed','YourStory',I,'startups',.7],
-['https://inc42.com/feed/','Inc42',I,'startups',.75],
-['https://www.livemint.com/rss/companies','Mint',I,'business',.85],
-['https://www.livemint.com/rss/markets','Mint Markets',I,'markets business',.85],
-['https://economictimes.indiatimes.com/small-biz/rssfeeds/11993034.cms','ET SmallBiz',I,'msme business',.8],
-['https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms','Economic Times',I,'markets business',.85],
-['https://auto.economictimes.indiatimes.com/rss/topstories','ET Auto',I,'auto business',.8],
-['https://www.thehindu.com/news/national/feeder/default.rss','The Hindu',I,'policy',.85],
-['https://www.thehindu.com/business/feeder/default.rss','The Hindu Business',I,'business',.85],
-['https://indianexpress.com/section/india/feed/','Indian Express',I,'policy',.8],
-['https://feeds.feedburner.com/ndtvnews-top-stories','NDTV',I,'',.75],
-['https://timesofindia.indiatimes.com/rssfeedstopstories.cms','Times of India',I,'',.7],
-['https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml','Hindustan Times',I,'',.75],
 ['https://feeds.npr.org/1001/rss.xml','NPR',U,'policy',.85],
+['https://www.federalreserve.gov/feeds/press_all.xml','Federal Reserve',U,'markets policy',1],
+['https://www.ftc.gov/feeds/press-release.xml','FTC',U,'policy law business',1],
+['https://www.cisa.gov/cybersecurity-advisories/all.xml','CISA',U,'cyber policy',1],
+['https://feeds.bloomberg.com/markets/news.rss','Bloomberg',U,'markets business',.95],
+['https://feeds.bloomberg.com/technology/news.rss','Bloomberg Technology',U,'tech ai',.95],
+['https://feeds.bloomberg.com/politics/news.rss','Bloomberg Politics',U,'policy',.95],
+['https://feeds.a.dj.com/rss/RSSMarketsMain.xml','The Wall Street Journal',U,'markets business',.9],
+['https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml','The Wall Street Journal',U,'business',.9],
+['https://feeds.a.dj.com/rss/RSSWSJD.xml','The Wall Street Journal',U,'tech business',.9],
+['https://feeds.a.dj.com/rss/RSSWorldNews.xml','The Wall Street Journal',G,'world',.9],
+['https://feeds.content.dowjones.io/public/rss/mw_topstories','MarketWatch',U,'markets business',.8],
+['https://feeds.washingtonpost.com/rss/business','The Washington Post',U,'business',.85],
+['https://feeds.washingtonpost.com/rss/politics','The Washington Post',U,'policy',.85],
+['https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml','New York Times',U,'tech',.9],
+['https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml','New York Times',U,'policy',.9],
+['https://rss.nytimes.com/services/xml/rss/nyt/US.xml','New York Times',U,'policy local',.9],
+['https://feeds.npr.org/1006/rss.xml','NPR Business',U,'business',.85],
+['https://feeds.npr.org/1019/rss.xml','NPR Technology',U,'tech',.85],
+['https://feeds.npr.org/1014/rss.xml','NPR Politics',U,'policy',.85],
+['https://www.cnbc.com/id/19854910/device/rss/rss.html','CNBC Technology',U,'tech business',.8],
+['https://www.cnbc.com/id/20910258/device/rss/rss.html','CNBC Economy',U,'markets business',.8],
+['https://www.cnbc.com/id/10000113/device/rss/rss.html','CNBC Politics',U,'policy',.8],
+['https://rss.politico.com/politics-news.xml','Politico',U,'policy',.85],
+['https://rss.politico.com/congress.xml','Politico Congress',U,'policy',.85],
+['https://thehill.com/feed/','The Hill',U,'policy',.75],
+['https://api.axios.com/feed/','Axios',U,'business policy tech',.85],
+['https://fortune.com/feed/','Fortune',U,'business',.85],
+['https://www.wired.com/feed/rss','Wired',G,'tech ai',.8],
+['https://www.statnews.com/feed/','STAT',U,'health',.85],
+['https://krebsonsecurity.com/feed/','Krebs on Security',U,'cyber',.8],
+['https://www.bleepingcomputer.com/feed/','BleepingComputer',U,'cyber',.75],
 ['https://www.cnbc.com/id/10001147/device/rss/rss.html','CNBC',U,'business markets',.8],
 ['https://rss.nytimes.com/services/xml/rss/nyt/Business.xml','New York Times',U,'business',.9],
 ['https://feeds.bbci.co.uk/news/world/rss.xml','BBC News',G,'world',.9],
@@ -50,11 +68,9 @@ const FEEDS=[
 ['https://feeds.bbci.co.uk/news/health/rss.xml','BBC Health',G,'health',.85],
 ['https://www.theguardian.com/environment/climate-crisis/rss','The Guardian Climate',G,'climate',.85],
 ['https://feeds.bbci.co.uk/sport/rss.xml','BBC Sport',G,'sports',.85],
-['https://www.espncricinfo.com/rss/content/story/feeds/0.xml','ESPNcricinfo',G,'sports',.8],
 ['https://variety.com/feed/','Variety',G,'media',.75],
 ['https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml','BBC Culture',G,'media',.8],
 ['https://www.sec.gov/news/pressreleases.rss','U.S. SEC',U,'markets policy',1],
-['https://www.sebi.gov.in/sebirss.xml','SEBI',I,'markets policy',1],
 ['https://ec.europa.eu/commission/presscorner/api/rss?language=en','European Commission',E,'policy world',1],
 ['https://www.federalregister.gov/documents/search.atom?conditions%5Btype%5D%5B%5D=RULE','Federal Register',U,'policy',1]];
 const MAP={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
@@ -65,8 +81,8 @@ const link=b=>txt(tag(b,'link'))||(b.match(/<link[^>]+href=["']([^"']+)["']/i)||
 const img=b=>{b=b.replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');const m=b.match(/<media:(?:content|thumbnail)[^>]+url=["']([^"']+)["']/i)||b.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]*type=["']image/i)||b.match(/<img[^>]+src=["']([^"']+)["']/i);const u=m?m[1].replace(/&amp;/g,'&'):'';return /^https:\/\//.test(u)?u:''};
 const uid=u=>sha(canonicalUrl(u)).slice(0,24);
 const rxEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-// ---- more sources, generated from the taxonomy: Google News per interest and country edition, Reddit per interest, Medium tags, YouTube channels
-const GEOS=['US','IN','GB','DE'];   // Google News editions to pull. Add a country code (for example 'AU') to serve that country better.
+// ---- more sources, generated from the taxonomy: Google News per interest and country edition, YouTube channels
+const GEOS=(process.env.NEWS_EDITIONS||'US').split(',').map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z]{2}$/.test(x));   // Google News editions to pull. BingleSignal serves the US: set NEWS_EDITIONS=US,GB to add another country.
 const gq=c=>[c[1].replace(/&/g,' '),...c[3].split('|').filter(w=>/^[a-z][a-z ]{2,}$/i.test(w)).slice(0,3)].map(w=>`"${w.trim()}"`).join(' OR ');
 const gn=(q,g)=>`https://news.google.com/rss/search?q=${encodeURIComponent(q+' when:2d')}&hl=en-${g}&gl=${g}&ceid=${g}:en`;
 const have=new Map(FEEDS.map(r=>[r[0],r]));
@@ -77,8 +93,7 @@ for(const c of CATS){
  for(const g of c[4]?GEOS:['US'])add([gn(gq(c),g),'Google News',c[4]?g:G,c[0],.65,'n',1.2]);
  // Reddit removed: its terms require a commercial agreement (see docs/LAUNCH_BREAKDOWN.md)
 }
-const MED={startups:'startup',ai:'artificial-intelligence',tech:'technology',business:'business',jobs:'careers',crypto:'cryptocurrency',science:'science',health:'health',fitness:'fitness',climate:'climate-change',edu:'education',travel:'travel',food:'food',fashion:'fashion',beauty:'beauty',parenting:'parenting',books:'books',gaming:'gaming',music:'music'};
-for(const [c,t] of Object.entries(MED))add([`https://medium.com/feed/tag/${t}`,'Medium',G,c,.55,'b',1]);
+// Medium tag feeds were removed: an open blogging platform is not a source a senior reader should have to wade through.
 // YouTube channels (free RSS, no key): channel id | name | interests | region | trust. If the log shows "skip" for one, its id is wrong - delete the line.
 const YT=`UCUMZ7gohGI9HcU9VNsr2FJQ|Bloomberg Originals|business markets startups||.9
 UCrM7B7SL_g1edFOnmj-SDKg|Bloomberg Television|markets business||.9
@@ -111,10 +126,6 @@ UCupvZG-5ko_eiXAupbDfxWw|CNN|world policy|US|.8
 UCLXo7UDZvByw2ixzpQCufnA|Vox|policy world|US|.8
 UCmGSJVG3mCRXVOP4yZrU1Dw|Johnny Harris|world||.75
 UC9RM-iSvTu1uPJb8X5yp3EQ|Wendover Productions|mfg aviation world||.75
-UC_gUM8rL-Lrg6O3adPW9K1g|WION|world india|IN|.8
-UCZFMm1mMw0F81Z37aaEzTUA|NDTV|india local|IN|.8
-UCYPvAwZP8pZhSMW8qs7cVCw|India Today|india local|IN|.75
-UC-CSyyi47VX1lD9zyeABW3w|Dhruv Rathee|india policy|IN|.7
 UCoMdktPbSTixAyNGwb-UYkQ|Sky News|world local|GB|.8
 UCsqjHFMB_JYTaEnf_vmTNqg|Doug DeMuro|auto||.75
 UCjOl2AUblVmg2rA_cRgZkFg|Top Gear|auto|GB|.75
@@ -124,8 +135,6 @@ UCRXiA3h1no_PFkb1JCP0yMA|Vogue|fashion beauty||.8
 UCWOA1ZGywLbqmigxE4Qlvuw|Netflix|hollywood ott media||.8
 UCvC4D8onUfXzvjTOM-dBfEA|Marvel Entertainment|hollywood media||.8
 UCjmJDM5pRKbUlVIzDYYWb6g|Warner Bros. Pictures|hollywood||.75
-UCq-Fj5jknLsUf-MWSy4_brA|T-Series|bollywood music|IN|.75
-UCFFbwnve3yF62-tVXkTyHqg|Zee Music Company|bollywood music|IN|.7
 UC3IZKseVpdzPSBaWxBxundA|HYBE LABELS|korean music||.8
 UCOmHUn--16B90oW2L6FRR3A|BLACKPINK|korean music||.8
 UCLkAepWjdylmXSltofFvsYQ|BANGTANTV|korean music||.8
@@ -134,14 +143,13 @@ UCqFzWxSCi39LnW1JKFR3efg|Saturday Night Live|memes media|US|.65
 UCKy1dAqELo0zrOtPkf0eTMw|IGN|gaming||.75
 UCiWLfSweyRNmLpgEHekhoAg|ESPN|sports|US|.75
 UCNAf1k0yIjyGu3k9BwAg3lg|Sky Sports Football|football|GB|.75
-UCt2JXOLNxqry7B_4rRZME3Q|ICC|cricket||.8
 UCB_qr75-ydFVKSF9Dmo6izg|Formula 1|f1||.8
 UCWJ2lWNubArHWmf3FIHbfcQ|NBA|basket|US|.75`.trim().split('\n').map(l=>l.split('|'));
 for(const [id,n,top,r,tr] of YT)add([`https://www.youtube.com/feeds/videos.xml?channel_id=${id}`,n,r||G,top,+tr,'y',.9]);
 
 const sourceTier=source=>{
  const name=String(source||'').toLowerCase();
- if(/\b(sec|sebi|rbi|pib|mca|cbic|dgft|trai|cci|irdai|fssai|nse|bse)\b|federal register|european commission/.test(name))return 1;
+ if(/\b(sec|ftc|cisa|doj|fda|bls)\b|federal (register|reserve)|european commission/.test(name))return 1;
  return publisherTier(source); // 1 to 4, from the publisher list in worker/src/story-quality.js
 };
 const canonicalUrl=value=>{
@@ -185,9 +193,10 @@ async function pull([url,s,r,top,tr=.75,p='n',pw=.85]){
    if(p==='n')t=cleanHeadline(t,src);
    let x=txt(tag(b,'description')||tag(b,'summary')||tag(b,'content:encoded')||tag(b,'media:description')||tag(b,'content')).replace(/\s*The post .{0,200}appeared first on .*$/i,'').replace(/submitted by.*$/i,'');
    const lim=p==='y'?600:240;x=x.length<40||x.startsWith(t)?'':x.length>lim?x.slice(0,lim-1).replace(/\s+\S*$/,'')+'…':x;
-   if(p!=='y'&&isShoppingNoise(t,x))continue;
+   if(p!=='y'&&(isShoppingNoise(t,x)||isPromo(t,x)))continue;
+   if(p==='y'&&isLowValueVideo(t,{curated:true}))continue;   // #shorts from our own channels
    const it={id:uid(u),t,u,s:src,d:new Date(Math.min(d,Date.now())).toISOString(),r,top,x,i:img(b),p,pw,tr,...(s==='Google News'?{gn:1}:{})};
-   if(p==='y'){it.v=1;it.vid=txt(tag(b,'yt:videoId'));it.e=+((b.match(/<media:statistics views="(\d+)"/)||[])[1]||0);if(!it.vid)continue}
+   if(p==='y'){it.v=1;it.vid=txt(tag(b,'yt:videoId'));it.e=+((b.match(/<media:statistics views="(\d+)"/)||[])[1]||0);if(!it.vid)continue;if(it.e<300&&Date.now()-d>12*36e5)continue}   // a video nobody has watched half a day later is not a signal
    if(p==='r')it.e=Math.max(10,(26-idx)*12);
    idx++;out.push(it)}
   console.log('ok  ',s,out.length);return out
@@ -195,18 +204,18 @@ async function pull([url,s,r,top,tr=.75,p='n',pw=.85]){
 }
 async function pullHN(){
  try{const j=await(await fetch('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60',{signal:AbortSignal.timeout(15000)})).json();
-  const o=j.hits.filter(h=>h.title).map(h=>{const u=h.url||'https://news.ycombinator.com/item?id='+h.objectID;return{id:uid(u),t:h.title,u,s:'Hacker News',d:new Date(h.created_at_i*1000).toISOString(),r:G,top:'tech startups',x:'',i:'',p:'h',pw:.85,tr:.7,e:(h.points||0)+2*(h.num_comments||0)}});
+  const o=j.hits.filter(h=>h.title&&(h.points||0)>=100).map(h=>{const u=h.url||'https://news.ycombinator.com/item?id='+h.objectID;return{id:uid(u),t:h.title,u,s:'Hacker News',d:new Date(h.created_at_i*1000).toISOString(),r:G,top:'tech startups',x:'',i:'',p:'h',pw:.85,tr:.7,e:(h.points||0)+2*(h.num_comments||0)}});
   console.log('ok   Hacker News',o.length);return o}catch(e){console.log('skip Hacker News',e.message);return[]}}
 // Optional keyword video search (needs the free YOUTUBE_API_KEY secret). Each run searches a quarter of the interests, so the daily quota is never exceeded.
 async function pullYT(){
  const key=process.env.YOUTUBE_API_KEY;if(!key){console.log('skip YouTube keyword search (no YOUTUBE_API_KEY secret)');return[]}
  try{
   const run=Math.floor(new Date().getUTCHours()/6),cs=CATS.filter(c=>!['trending','local'].includes(c[0])).filter((_,j)=>j%4===run),after=new Date(Date.now()-14*864e5).toISOString();
-  const rs=(await Promise.all(cs.map(async c=>{try{const j=await(await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&order=relevance&relevanceLanguage=en&publishedAfter=${after}&q=${encodeURIComponent(gq(c).replace(/"/g,''))}&key=${key}`)).json();if(j.error)throw new Error(j.error.message);return(j.items||[]).map(v=>({c:c[0],v}))}catch(e){console.log('skip YouTube search',c[0],e.message);return[]}}))).flat();
+  const rs=(await Promise.all(cs.map(async c=>{try{const j=await(await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&order=relevance&relevanceLanguage=en&publishedAfter=${after}&q=${encodeURIComponent(gq(c).replace(/"/g,''))}&key=${key}`)).json();if(j.error)throw new Error(j.error.message);return(j.items||[]).filter(v=>(v.snippet?.liveBroadcastContent||'none')==='none').map(v=>({c:c[0],v}))}catch(e){console.log('skip YouTube search',c[0],e.message);return[]}}))).flat();
   const st={},ids=[...new Set(rs.map(x=>x.v.id.videoId))];
   for(let k=0;k<ids.length;k+=50){try{const j=await(await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${ids.slice(k,k+50).join(',')}&key=${key}`)).json();for(const v of j.items||[])st[v.id]=+v.statistics.viewCount||0}catch{}}
   console.log('ok   YouTube keyword search',rs.length);
-  return rs.map(({c,v})=>{const u='https://www.youtube.com/watch?v='+v.id.videoId;return{id:uid(u),t:txt(v.snippet.title),u,s:txt(v.snippet.channelTitle),d:v.snippet.publishedAt,r:G,top:c,x:txt(v.snippet.description).slice(0,500),i:'',p:'y',pw:1.1,tr:.6,v:1,vid:v.id.videoId,e:st[v.id.videoId]||0}})
+  return rs.filter(({v})=>!isLowValueVideo(txt(v.snippet.title),{curated:false,views:st[v.id.videoId]||0})).map(({c,v})=>{const u='https://www.youtube.com/watch?v='+v.id.videoId;return{id:uid(u),t:txt(v.snippet.title),u,s:txt(v.snippet.channelTitle),d:v.snippet.publishedAt,r:G,top:c,x:txt(v.snippet.description).slice(0,500),i:'',p:'y',pw:1.1,tr:.6,v:1,vid:v.id.videoId,e:st[v.id.videoId]||0}})
  }catch(e){console.log('skip YouTube search',e.message);return[]}}
 async function pmap(rows,fn,n=12){const out=[];let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<rows.length){const j=i++;out[j]=await fn(rows[j])}}));return out}
 if(process.argv.includes('--check-feeds')){
@@ -225,7 +234,7 @@ if(process.argv.includes('--check-feeds')){
 const RX=CATS.filter(c=>c[3]).map(c=>[c[0],new RegExp(c[3],'i')]);
 const NAMES=CC.split(' ').map(c=>[c,cname(c)]),N2C=Object.fromEntries(NAMES.map(([c,n])=>[n,c])),
  GRX=new RegExp('\\b('+NAMES.map(([,n])=>rxEsc(n)).join('|')+')\\b','g'),
- ALIAS=[['US',/\bU\.S\.|\bAmerica\b/],['GB',/\bBritain\b|\bUK\b|\bU\.K\.|\bEngland\b/],['AE',/\bUAE\b|\bDubai\b/],['IN',/\bIndian\b|\bMumbai\b|\bDelhi\b|\bBengaluru\b/]];
+ ALIAS=[['US',/\bU\.S\.|\bAmerica\b/],['GB',/\bBritain\b|\bUK\b|\bU\.K\.|\bEngland\b/],['AE',/\bUAE\b|\bDubai\b/]];
 const mentions=(text,skip)=>{const s=new Set();for(const m of text.matchAll(GRX))s.add(N2C[m[1]]);for(const [c,r] of ALIAS)if(r.test(text))s.add(c);s.delete(skip);return[...s].slice(0,3)};
 const classify=(t,x,top,pw)=>{const sc=new Map();for(const id of top.split(' ').filter(Boolean))sc.set(id,pw);for(const [id,rx] of RX){if(rx.test(t))sc.set(id,Math.max(sc.get(id)||0,.8));else if(x&&rx.test(x))sc.set(id,Math.max(sc.get(id)||0,.5))}return[...sc].sort((a,b)=>b[1]-a[1]).slice(0,5).map(a=>a[0])};
 // ---- clustering: headlines about the same event are grouped by word overlap (Jaccard), so one event = one story
@@ -233,7 +242,7 @@ const STOP=new Set('the and for with from that this these those after over into 
 const toks=t=>new Set(t.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(w=>w.length>2&&!STOP.has(w)));
 const same=(a,b)=>{let i=0;for(const w of a)if(b.has(w))i++;const j=i/(a.size+b.size-i||1);return j>=.4||(i>=3&&j>=.27)};
 
-const now=Date.now(),hreg=g=>g==='IN'?'IN':g==='US'?'US':(g==='EU'||EUROPE.has(g))?'EU':'GL';
+const now=Date.now(),hreg=g=>g==='US'?'US':(g==='EU'||EUROPE.has(g))?'EU':'GL';
 const cosine=(a,b)=>{if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return 0;let d=0,x=0,y=0;for(let i=0;i<a.length;i++){d+=a[i]*b[i];x+=a[i]*a[i];y+=b[i]*b[i]}return d/Math.sqrt(x*y||1)};
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const roundVector=vector=>vector.map(x=>Math.round(x*1000)/1000); // 3 decimals is plenty for "same meaning" matching and makes every stored row ~3x smaller
@@ -244,12 +253,10 @@ const items=[...byUrl.values()];
 for(const a of items){
  a.k=classify(a.t,a.x,a.top,a.pw);
  const edition=a.r&&a.r!==G?[a.r]:[];
- // The country is worked out from the story itself: India only when it is about India, not because it came through the Indian edition of Google News.
+ // The country is worked out from the story itself: US only when it is about the US, not merely because it came through a country edition of Google News.
  a.g=a.v?edition:inferRegion({t:a.t,x:a.x,u:a.u,g:edition,gn:!!a.gn,local:a.k.includes('local')});
  a.m=mentions(a.t+' '+a.x,a.g[0]);a.tier=sourceTier(a.s);
  if(a.gn&&!a.v)a.tr=publisherTrust(a.s); // a story found through Google News is trusted as much as its real publisher, not as "Google"
- if(a.g[0]===I&&!a.k.includes('india')&&a.k.length<5)a.k.push('india');
- if(a.k.includes('india')&&a.g[0]!==I&&!mentionsIndia(a.t+' '+(a.x||'')))a.k=a.k.filter(id=>id!=='india');
  // Zoo animals, horoscopes and similar: kept only for the lifestyle/entertainment interests a reader chose, never in business desks or Trending.
  if(!a.v&&isFluff(a.t,a.x)){a.k=a.k.filter(id=>OPT_IN_CATEGORIES.has(id));a.fluff=1}
 }
@@ -339,7 +346,7 @@ for(let offset=0;offset<queue.length&&!aiStop;offset+=8){
    aiStreak=0;tokensIn+=summary.usage.inputTokens;tokensOut+=summary.usage.outputTokens;if(stories.some(story=>story.body))deepCount++;
    return{story_id:cluster.story_id,headline:summary.headline,summary:summary.summary,why_it_matters:summary.why_it_matters,
     do_next:null,category:summary.category.slice(0,40),entities:summary.entities.slice(0,12).map(value=>cleanText(value).slice(0,80)),
-    confidence:summary.confidence,source_ids:summary.source_ids,source_count:cluster.source_count,
+    confidence:summary.confidence,source_ids:summary.source_ids,...(summary.role_impacts?{role_impacts:summary.role_impacts}:{}),source_count:cluster.source_count,
     sources:cluster.stories.map(item=>({name:item.s,url:item.u})),edition_at:new Date().toISOString()};
   }catch(error){
    if(error instanceof DeepSeekError&&error.fatal)aiStop=error.message;
@@ -353,8 +360,11 @@ if(aiStop)console.error('AI notes stopped:',aiStop);
 for(let offset=0;offset<clusterRows.length;offset+=100){
  await apiRequest('/rest/v1/story_clusters?on_conflict=story_id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(clusterRows.slice(offset,offset+100))});
 }
+let roleImpactsColumn=true;   // supabase/016_featured_15.sql adds it; until it is run, notes are still saved (just without the per-role lines)
 for(let offset=0;offset<notesToWrite.length;offset+=100){
- await apiRequest('/rest/v1/story_notes?on_conflict=story_id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(notesToWrite.slice(offset,offset+100))});
+ const batch=notesToWrite.slice(offset,offset+100),send=rows=>apiRequest('/rest/v1/story_notes?on_conflict=story_id',{method:'POST',headers:{prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(rows)});
+ try{await send(roleImpactsColumn?batch:batch.map(({role_impacts,...rest})=>rest))}
+ catch(error){if(!roleImpactsColumn||!batch.some(note=>note.role_impacts))throw error;roleImpactsColumn=false;console.log('role_impacts column missing: run supabase/016_featured_15.sql. Saving notes without it.');await send(batch.map(({role_impacts,...rest})=>rest))}
 }
 await apiRequest(`/rest/v1/story_clusters?expires_at=lt.${encodeURIComponent(new Date(now).toISOString())}`,{method:'DELETE',headers:{prefer:'return=minimal'}});
 // Housekeeping: every subscriber gets a stored daily edition (about 7 KB). Keep 30 days, delete the rest, so the database does not grow forever.

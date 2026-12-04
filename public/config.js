@@ -3,9 +3,8 @@ window.BS={
   paywall:true,   // set to false to switch the trial/paywall gate off instantly (nobody is blocked)
   portalUrl:'',   // optional: your international payment provider's customer-portal link
   // ===== PRICING PAGE: edit the words here. Nothing else needs touching. =====
-  // ONE plan, billed monthly through Razorpay. Everybody sees the same price: $5 a month.
-  // In India the checkout step then shows that $5 in rupees at the live exchange rate plus GST (worker/src/pricing.js does the maths).
-  // If you ever change the price, change it in THREE places: here, USD_PRICE in worker/src/pricing.js, and the amount of the Razorpay USD plan.
+  // ONE plan, billed monthly in US dollars through PayPal. Everybody sees the same price: $5 a month.
+  // If you ever change the price, change it in TWO places: here, and the amount of the PayPal plan (see docs/PAYPAL_SETUP.md).
   price:{usd:5},
   plan:{
     heading:'One plan. The whole briefing.',
@@ -26,16 +25,13 @@ window.BS={
     soon:[
     ],
     // Small print under the price card. {usd} turns into your price ($5). The Refunds and Terms links are added after it automatically.
-    fine:'One price worldwide: {usd} a month. In India you can pay the same price in rupees at the live exchange rate, and you see the exact total before you pay. If you pay in US dollars your bank may add its own exchange rate and fees. Payments are processed by PayPal and Razorpay.',
-    // Shown under the "Pay in US dollars" button that visitors in India see. Leave '' to hide it.
-    usdNote:'International card. Your bank may add its own exchange rate and fees, and some Indian cards block dollar payments.',
+    fine:'{usd} a month, billed in US dollars through PayPal. You can cancel any time from your Account page, and you keep access until the end of the period you have paid for.',
     // Questions and answers under the price card (like the FAQ on cardboard.ai/pricing). One ['question','answer'] pair per line, no comma after the last one. faq:[] hides the whole block.
     faqHeading:'Questions',
     faq:[
       ['Can I cancel any time?','Yes. Cancel from your Account page and you keep access until the end of the period you have already paid for.'],
       ['Is there a free trial?','Yes. Every new account starts with a 7-day free trial, and no card is needed to start it. If you subscribe while it is still running, the days you have left are added to your plan, so you lose none of them.'], ['When am I charged?','Nothing is charged during your free trial. If you subscribe while it is running, your first payment is taken on the day the trial ends, so you keep every free day, then every month until you cancel. If your trial has already ended, you are charged when you subscribe. If you are not satisfied, email us within 7 days of your first payment for a full refund.'],
-      ['How do I pay?','The first option is PayPal: {usd} a month in US dollars. Under Choose another option, outside India you pay {usd} a month by international card, and in India you can choose rupees or US dollars.'],
-      ['How is the rupee price worked out?','{usd} is converted at the exchange rate on the day you subscribe and rounded up to the next 5 rupees. That rupee amount then stays the same every month.']
+      ['How do I pay?','Through PayPal, in US dollars: {usd} a month. You can pay with your PayPal balance or a card linked to PayPal. BingleSignal never sees your card details.']
     ]
   },
   // ===== WHAT IS FREE AND WHAT IS PAID (shown as a table on the pricing page) =====
@@ -53,7 +49,7 @@ window.BS={
   },
   // ===== SOCIAL PROOF: add this only when it is TRUE. Leave '' and [] to hide it. =====
   // proof: one line shown under the headline, for example 'Read by 250 professionals in 12 countries'.
-  // reviews: real words from real readers, with their permission. Example: {quote:'I read it with my coffee and I am done by 9.', name:'Priya S.', role:'Product manager, Bengaluru'}
+  // reviews: real words from real readers, with their permission. Example: {quote:'I read it with my coffee and I am done by 9.', name:'Alex R.', role:'Product manager, Austin'}
   proof:'',
   reviews:[],
   // ===== ABOUT PAGE (/about): the person behind BingleSignal. Fill these in and the page shows them automatically. =====

@@ -53,11 +53,11 @@ test('The email beta is paused: tab hidden, and the server-side switch turns eve
   assert.match(await read('wrangler.toml'), /\*\/15 \* \* \* \*/); // the edition and lifecycle cron must stay
 });
 
-test('The pricing page sells one Razorpay plan and has no yearly or Pro cards', async () => {
+test('The pricing page sells one PayPal plan in US dollars and has no yearly or Pro cards', async () => {
   const premium = await read('public/premium.js');
   assert.match(premium, /BingleSignal Briefing/);
-  assert.match(premium, /razorpay_inr/);
-  assert.doesNotMatch(premium, /data-plan="pro"|Yearly|Choose Pro|Choose Lite/);
+  assert.match(premium, /data-pay-paypal/);
+  assert.doesNotMatch(premium, /data-plan="pro"|Yearly|Choose Pro|Choose Lite|razorpay|rupee|en-IN/i);
 });
 
 test('No accidental download copies such as "index (2).js" or "premium (1).js" are left in the project', async () => {

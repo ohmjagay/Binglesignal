@@ -22,7 +22,7 @@ export function footerHTML() {
   const soc = socialLinks().map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a>`).join('');
   const mail = BS.email ? `<a href="mailto:${esc(BS.email)}">${esc(BS.email)}</a>` : '';
   return `<div class="co"><b>© ${new Date().getFullYear()} ${esc(BS.company || 'BingleSignal')}${BS.city ? ` · ${esc(BS.city)}` : ''}</b>${BS.operator ? `<span>${esc(BS.operator)}</span>` : ''}${mail ? `<span>${mail}</span>` : ''}</div>`
-    + '<nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/about">About</a><a href="/how-we-choose-news">How we choose news</a><a href="/terms">Terms</a><a href="/refund">Refunds</a><a href="/privacy">Privacy Policy</a><a href="/contact">Contact</a><a href="/copyright">Copyright</a></nav>'
+    + '<nav aria-label="Footer"><a href="/pricing">Pricing</a><a href="/about">About</a><a href="/terms">Terms</a><a href="/refund">Refunds</a><a href="/privacy">Privacy Policy</a><a href="/contact">Contact</a><a href="/copyright">Copyright</a></nav>'
     + (soc ? `<div class="soc" aria-label="Follow BingleSignal">${soc}</div>` : '')
     + '<p>Headlines, summaries and videos belong to their publishers and creators; every item links to its original source. Videos play through YouTube - by watching you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</p>';
 }

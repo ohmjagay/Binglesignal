@@ -1,27 +1,11 @@
 import { authUser, missingSupabaseConfig, supabaseRequest } from './supabase.js';
 import { deliverEdition } from './delivery.js';
 import { sanitizeStory } from './story-quality.js';
+import { composeBrief, ROLE_TEMPLATES, ROLE_ALIASES, DECISIONS, MODES, modeForHour, BRIEF_MINUTES, US_STATES } from './ranking.js';
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const SOURCE_WEIGHT = { 1: 1, 2: 0.8, 3: 0.6, 4: 0.4 };
-const INTEREST_LABELS = {
-  ai: 'AI', business: 'business', india: 'India', fintech: 'fintech', markets: 'markets',
-  policy: 'policy', startups: 'startups', tech: 'technology', world: 'world affairs',
-};
-const ROLE_TEMPLATES = {
-  ceo_founder: ['startups', 'business', 'policy', 'markets'],
-  cfo: ['markets', 'fintech', 'business', 'policy'],
-  product: ['tech', 'ai', 'startups', 'business'],
-  marketing_brand: ['business', 'consumer', 'marketing', 'tech'],
-  investor: ['startups', 'markets', 'fintech', 'business'],
-  consultant: ['business', 'policy', 'tech', 'world'],
-  legal_ca: ['policy', 'law', 'markets', 'india'],
-  doctor: ['health', 'science', 'policy', 'india'],
-  other: ['business', 'tech', 'world'],
-};
 const VALID_WATCHLIST_KINDS = new Set(['company', 'keyword', 'regulator', 'person']);
-const clamp = (value) => Math.max(0, Math.min(1, value));
 
 async function rows(env, path, init) {
   const response = await supabaseRequest(env, path, init);
@@ -44,6 +28,23 @@ async function activePlan(env, userId) {
   return active ? subscription.plan : null;
 }
 
+
+// Migration 016 adds the Featured 15 Minutes profile columns. Until it has been run in Supabase, fall back to the original columns so
+// nothing that worked before (profile page, daily editions) can break because of deployment order.
+const PROFILE_BASE = 'role,industry,region,timezone,delivery_time,delivery_channel,brief_length,interests,blocked_topics,muted_sources,learned_weights';
+const PROFILE_NEW = 'city,state,sector,decisions,depth,cadence,never_show,last_brief_at';
+async function profileRows(env, filter, extra = '') {
+  try {
+    return await rows(env, `/rest/v1/user_profile_v2?${filter}&select=${extra}${PROFILE_BASE},${PROFILE_NEW}`);
+  } catch (error) {
+    console.warn('profile: new columns unavailable (run supabase/016_featured_15.sql):', error?.message);
+    return await rows(env, `/rest/v1/user_profile_v2?${filter}&select=${extra}${PROFILE_BASE}`);
+  }
+}
+const US_STATE_VALUES = new Set(Object.keys(US_STATES));
+const STATE_FROM_NAME = Object.fromEntries(Object.entries(US_STATES).map(([abbr, name]) => [name.toLowerCase(), abbr]));
+const normalState = (value) => { const v = String(value || '').trim(); return v.length === 2 ? v.toUpperCase() : (STATE_FROM_NAME[v.toLowerCase()] || ''); };
+
 async function requireReader(req, env) {
   const user = await authUser(req, env);
   if (!user) return { response: json({ error: 'login required' }, 401) };
@@ -56,7 +57,7 @@ function inFilter(ids) {
   return `in.(${ids.map((id) => encodeURIComponent(id)).join(',')})`;
 }
 
-const NOTE_COLUMNS = 'story_id,headline,summary,why_it_matters,do_next,category,entities,confidence,source_count,sources';
+const NOTE_COLUMNS = 'story_id,headline,summary,why_it_matters,do_next,category,entities,confidence,source_count,sources,role_impacts';
 const POOL_NOTE_COLUMNS = 'story_id,headline,summary,why_it_matters,do_next'; // all the browser shows; skips the heavy sources/entities lists
 
 async function notesForStories(env, ids, columns = NOTE_COLUMNS) {
@@ -65,8 +66,14 @@ async function notesForStories(env, ids, columns = NOTE_COLUMNS) {
   for (let offset = 0; offset < ids.length; offset += 200) {
     groups.push(ids.slice(offset, offset + 200));
   }
-  const pages = await Promise.all(groups.map((group) => rows(env,
-    `/rest/v1/story_notes?story_id=${inFilter(group)}&select=${columns}`)));
+  const fetchAll = (cols) => Promise.all(groups.map((group) => rows(env, `/rest/v1/story_notes?story_id=${inFilter(group)}&select=${cols}`)));
+  let pages;
+  try { pages = await fetchAll(columns); } catch (error) {
+    // role_impacts exists only after supabase/016_featured_15.sql: until then read the original columns so nothing else breaks.
+    if (!columns.includes('role_impacts')) throw error;
+    console.warn('notes: role_impacts column unavailable (run supabase/016_featured_15.sql)');
+    pages = await fetchAll(columns.replace(',role_impacts', ''));
+  }
   return new Map(pages.flat().map((note) => [note.story_id, note]));
 }
 
@@ -153,114 +160,76 @@ async function servePool(req, env, plan) {
   return new Response(body, { headers: privateHeaders });
 }
 
-function cosine(left, right) {
-  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length || left.length === 0) return 0;
-  let product = 0, leftNorm = 0, rightNorm = 0;
-  for (let index = 0; index < left.length; index++) {
-    const a = Number(left[index]), b = Number(right[index]);
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
-    product += a * b;
-    leftNorm += a * a;
-    rightNorm += b * b;
-  }
-  return product / Math.sqrt(leftNorm * rightNorm || 1);
-}
+const hourIn = (zone, now) => {
+  try { return Number(new Intl.DateTimeFormat('en-US', { hour: '2-digit', hourCycle: 'h23', timeZone: zone || 'UTC' }).format(now)); } catch { return 7; }
+};
 
-function terms(value) {
-  return String(value || '').toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length > 2);
-}
-
+// Used by the scheduled edition job (the email / Telegram / app edition). The real work is in ranking.js.
 export function rankEdition(stories, notes, profile, watchlist, recentlyShown, plan, now = Date.now()) {
-  const declared = Array.isArray(profile?.interests)
-    ? profile.interests.map((interest) => typeof interest === 'string' ? interest : interest?.id).filter(Boolean)
-    : [];
-  const interests = [...new Set([...declared, ...(ROLE_TEMPLATES[profile?.role] || ROLE_TEMPLATES.other)])];
-  const watches = watchlist.map((entry) => ({ term: String(entry.term || '').trim(), kind: entry.kind }))
-    .filter((entry) => entry.term);
-  const recent = new Set(recentlyShown);
-  const mutedSources = new Set((profile?.muted_sources || []).map((source) => String(source).toLowerCase()));
-  const blockedTopics = new Set((profile?.blocked_topics || []).map((topic) => String(topic).toLowerCase()));
-  const evaluated = stories.map((story) => {
-    const note = notes.get(story.story_id) || {};
-    const sources = (Array.isArray(story.stories) ? story.stories : [])
-      .filter((source) => !mutedSources.has(String(source.s || '').toLowerCase()));
-    const representative = sources[0] || {};
-    if (!representative.t || (representative.k || []).some((topic) => blockedTopics.has(String(topic).toLowerCase()))) return null;
-    const noteText = `${note.headline || representative.t || ''} ${note.summary || ''}`.toLowerCase();
-    const matchedWatches = watches.filter(({ term }) => noteText.includes(term.toLowerCase()));
-    const matchedInterests = interests.filter((interest) => (representative.k || []).includes(interest));
-    const vector = Array.isArray(representative.embedding) ? representative.embedding : story.embedding;
-    const interestVector = profile?.interest_vector;
-    const relevance = Array.isArray(interestVector) && Array.isArray(vector)
-      ? clamp((cosine(vector, interestVector) + 1) / 2)
-      : clamp(matchedInterests.length / Math.max(1, Math.min(interests.length, 3)));
-    const tier = Number(story.source_tier) || 4;
-    const sourceCount = Math.max(1, Number(story.source_count) || 1);
-    const importance = clamp((SOURCE_WEIGHT[tier] || SOURCE_WEIGHT[4]) *
-      (0.7 + 0.3 * Math.min(1, Math.log2(sourceCount + 1) / 2)));
-    const ageHours = Math.max(0, (now - Date.parse(story.published_at || representative.d || now)) / 36e5);
-    const category = String(note.category || 'news').toLowerCase();
-    const learnedWeight = Number(profile?.learned_weights?.[category]) || 0;
-    const halfLife = /market|finance/.test(category) ? 3 : /policy|regulat/.test(category) ? 24 : 72;
-    const urgency = 2 ** (-ageHours / halfLife);
-    const region = String(profile?.region || '').toUpperCase();
-    const personal = clamp((matchedWatches.length ? 1 : 0) * 0.75 + (matchedInterests.length ? 0.5 : 0) +
-      ((representative.g || []).includes(region) ? 0.25 : 0));
-    const novelty = recent.has(story.story_id) ? 0 : 1;
-    const score = 0.35 * relevance + 0.25 * importance + 0.15 * urgency + 0.15 * personal +
-      0.10 * novelty + 0.10 * Math.max(-1, Math.min(1, learnedWeight));
-    const whyRanked = matchedWatches.length
-      ? `Watchlist match: ${matchedWatches.slice(0, 2).map((match) => match.term).join(', ')}.`
-      : learnedWeight >= 0.3 ? `Recent feedback favors ${category} stories.`
-      : matchedInterests.length
-        ? `Matches your ${matchedInterests.slice(0, 2).map((interest) => INTEREST_LABELS[interest] || interest).join(' and ')} interests.`
-        : tier === 1 ? 'Primary-source update with high editorial importance.'
-        : `${sourceCount} source${sourceCount === 1 ? '' : 's'}; recent and not shown in your latest editions.`;
-    const personalizedWhy = matchedWatches.length
-      ? `This matches your watchlist: ${matchedWatches.slice(0, 2).map((match) => match.term).join(', ')}.`
-      : matchedInterests.length
-        ? `This relates to your selected interests: ${matchedInterests.slice(0, 2).map((interest) => INTEREST_LABELS[interest] || interest).join(', ')}.`
-        : profile?.role && profile.role !== 'other'
-          ? `This update may affect your ${String(profile.role).replace(/_/g, ' ')} work.`
-        : '';
-    return {
-      story_id: story.story_id,
-      score,
-      watchlist_hit: matchedWatches.length > 0,
-      embedding: vector,
-      item: {
-        ...representative,
-        c: story.story_id,
-        n: sourceCount,
-        headline: note.headline || representative.t || '',
-        summary: note.summary || '',
-        why_it_matters: personalizedWhy || note.why_it_matters || '',
-        do_next: note.do_next || '',
-        why_ranked_here: whyRanked,
-        source_count: sourceCount,
-        source_tier: tier,
-      },
-    };
-  }).filter((entry) => entry && entry.item.t && /^https:\/\//i.test(entry.item.u));
+  const minutes = [5, 10, 15].includes(profile?.brief_length) ? profile.brief_length : 10;
+  const brief = composeBrief({
+    clusters: stories, notes, profile: profile || {}, watchlist, recentlyShown, minutes,
+    mode: modeForHour(hourIn(profile?.timezone, now)), now,
+  });
+  return {
+    items: brief.items,
+    safely_ignore: brief.later.slice(0, plan === 'pro' ? 5 : 3).map((x) => ({ story_id: x.story_id, headline: x.headline, reason: x.reason })),
+    brief,
+  };
+}
 
-  const mandatory = evaluated.filter((entry) => entry.watchlist_hit).sort((a, b) => b.score - a.score);
-  const rest = evaluated.filter((entry) => !entry.watchlist_hit).sort((a, b) => b.score - a.score);
-  const cap = plan === 'pro' ? 15 : 10;
-  const selected = mandatory.slice(0, Math.min(3, cap));
-  while (selected.length < cap && rest.length) {
-    let bestIndex = 0, bestScore = -Infinity;
-    for (let index = 0; index < rest.length; index++) {
-      const diversityPenalty = selected.reduce((penalty, entry) =>
-        Math.max(penalty, Math.max(0, cosine(rest[index].embedding, entry.embedding))), 0);
-      const adjusted = rest[index].score - 0.15 * diversityPenalty;
-      if (adjusted > bestScore) { bestIndex = index; bestScore = adjusted; }
-    }
-    selected.push(rest.splice(bestIndex, 1)[0]);
+
+// ---------- /api/brief: the Featured 15 Minutes brief, composed for this reader right now ----------
+// The expensive part (reading the story pool from Supabase) is shared: it is cached at the edge for 10 minutes for everyone, so a
+// brief costs one cheap in-memory ranking per request. No account data is sent anywhere except Supabase, and no AI call is made here.
+const BRIEF_POOL_SECONDS = 600;
+async function loadBriefPool(req, env, now) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(new URL('/__cache/brief-pool/v1', req.url).toString());
+  if (cache) {
+    const hit = await cache.match(key);
+    if (hit) { const cached = await hit.json(); return { clusters: cached.clusters, notes: new Map(cached.notes) }; }
   }
-  const ignore = evaluated.filter((entry) => !selected.some((picked) => picked.story_id === entry.story_id))
-    .sort((a, b) => b.score - a.score).slice(0, plan === 'pro' ? 5 : 3)
-    .map((entry) => ({ story_id: entry.story_id, headline: entry.item.headline, reason: 'Ranked lower for your interests or already covered by a more relevant story.' }));
-  return { items: selected.map((entry) => entry.item), safely_ignore: ignore };
+  const pool = await poolForEditions(env, now);
+  if (cache && pool.clusters.length) {
+    try {
+      await cache.put(key, new Response(JSON.stringify({ clusters: pool.clusters, notes: [...pool.notes] }), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${BRIEF_POOL_SECONDS}` } }));
+    } catch (error) { console.warn('brief: cache write skipped:', error?.message); }
+  }
+  return pool;
+}
+
+async function serveBrief(req, env, context, url) {
+  const now = new Date();
+  const wanted = Number(url.searchParams.get('minutes') || 15);
+  const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
+  const uid = encodeURIComponent(context.user.id);
+  let pool, profiles, watchlist, feedback, previous;
+  try {
+    [pool, profiles, watchlist, feedback, previous] = await Promise.all([
+      loadBriefPool(req, env, now),
+      profileRows(env, `user_id=eq.${uid}&limit=1`),
+      rows(env, `/rest/v1/watchlists?user_id=eq.${uid}&select=kind,term&limit=50`),
+      rows(env, `/rest/v1/feedback?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=story_id,signal,source&limit=500`),
+      rows(env, `/rest/v1/editions?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=items&limit=20`),
+    ]);
+  } catch (error) {
+    console.error('brief: could not load data:', error?.message || error);
+    return json({ error: 'Your brief is refreshing. Please try again in a minute.' }, 503);
+  }
+  const profile = profiles[0] || { role: 'other', region: 'US', timezone: 'America/New_York' };
+  const hidden = new Set(feedback.filter((f) => ['dislike', 'less_like', 'skip'].includes(f.signal)).map((f) => f.story_id));
+  const mutedSources = feedback.filter((f) => f.signal === 'mute_source' && f.source).map((f) => f.source);
+  const requestedMode = url.searchParams.get('mode');
+  const mode = MODES[requestedMode] ? requestedMode : modeForHour(hourIn(profile.timezone, now.getTime()));
+  const brief = composeBrief({
+    clusters: pool.clusters.filter((c) => !hidden.has(c.story_id)), notes: pool.notes,
+    profile: { ...profile, muted_sources: [...(profile.muted_sources || []), ...mutedSources] },
+    watchlist, recentlyShown: previous.flatMap((e) => (e.items || []).map((i) => i.story_id)).filter(Boolean),
+    minutes, mode, now: now.getTime(),
+  });
+  const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
+  return json({ brief, setup_complete: complete, generated_at: now.toISOString() });
 }
 
 export async function handleBriefingRequest(req, env) {
@@ -309,17 +278,17 @@ export async function handleBriefingRequest(req, env) {
     return json({ metrics: metrics[0] || { completed_editions: 0, time_saved_minutes: 0 } });
   }
   if (url.pathname === '/api/profile' && req.method === 'GET') {
-    const profiles = await rows(env,
-      `/rest/v1/user_profile_v2?user_id=eq.${encodeURIComponent(context.user.id)}&select=role,industry,region,timezone,delivery_time,delivery_channel,brief_length,interests,blocked_topics,muted_sources,learned_weights&limit=1`);
+    const profiles = await profileRows(env, `user_id=eq.${encodeURIComponent(context.user.id)}&limit=1`);
     return json({ profile: profiles[0] || {
-      role: 'other', industry: '', region: 'GL', timezone: 'UTC', delivery_time: '07:00',
+      role: 'other', industry: '', region: 'US', timezone: 'America/New_York', delivery_time: '07:00',
       delivery_channel: 'app', brief_length: 10, interests: [], blocked_topics: [], muted_sources: [],
+      city: '', state: '', sector: '', decisions: [], depth: 'balanced', cadence: ['morning', 'evening'], never_show: [],
     } });
   }
   if (url.pathname === '/api/profile' && req.method === 'PUT') {
     let body;
     try { body = await req.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
-    const roles = new Set([...Object.keys(ROLE_TEMPLATES)]);
+    const roles = new Set([...Object.keys(ROLE_TEMPLATES), ...Object.keys(ROLE_ALIASES)]);
     const time = String(body?.delivery_time || '');
     const interests = body?.interests;
     const blockedTopics = body?.blocked_topics;
@@ -327,7 +296,7 @@ export async function handleBriefingRequest(req, env) {
     let timezoneValid = false;
     try { new Intl.DateTimeFormat('en', { timeZone: body?.timezone }).format(); timezoneValid = true; } catch {}
     if (!body || !roles.has(body.role) || typeof body.industry !== 'string' || body.industry.length > 80 ||
-        !/^(IN|US|EU|GL|[A-Z]{2})$/.test(body.region) || !timezoneValid ||
+        !/^(US|EU|GL|[A-Z]{2})$/.test(body.region) || !timezoneValid ||
         !/^([01]\d|2[0-3]):(00|15|30|45)$/.test(time) ||
         !['app', 'email', 'telegram'].includes(body.delivery_channel) ||
         ![5, 10, 15].includes(body.brief_length) ||
@@ -336,12 +305,21 @@ export async function handleBriefingRequest(req, env) {
         !Array.isArray(mutedSources) || mutedSources.length > 50 || mutedSources.some(value => typeof value !== 'string' || value.length > 120)) {
       return json({ error: 'invalid briefing profile' }, 400);
     }
+    // Featured 15 Minutes fields are optional here (the older profile form does not send them); when present they are strictly validated.
+    const extra = {};
+    if (body.city !== undefined) { if (typeof body.city !== 'string' || body.city.length > 60) return json({ error: 'invalid city' }, 400); extra.city = body.city.trim(); }
+    if (body.state !== undefined) { const st = body.state === '' ? '' : normalState(body.state); if (body.state !== '' && !US_STATE_VALUES.has(st)) return json({ error: 'invalid state' }, 400); extra.state = st; }
+    if (body.sector !== undefined) { if (typeof body.sector !== 'string' || body.sector.length > 80) return json({ error: 'invalid sector' }, 400); extra.sector = body.sector.trim(); }
+    if (body.decisions !== undefined) { if (!Array.isArray(body.decisions) || body.decisions.length > 7 || body.decisions.some((d) => !DECISIONS[d])) return json({ error: 'invalid decisions' }, 400); extra.decisions = [...new Set(body.decisions)]; }
+    if (body.depth !== undefined) { if (!['headlines', 'balanced', 'context'].includes(body.depth)) return json({ error: 'invalid depth' }, 400); extra.depth = body.depth; }
+    if (body.cadence !== undefined) { if (!Array.isArray(body.cadence) || body.cadence.length > 4 || body.cadence.some((c) => !MODES[c])) return json({ error: 'invalid cadence' }, 400); extra.cadence = [...new Set(body.cadence)]; }
+    if (body.never_show !== undefined) { if (!Array.isArray(body.never_show) || body.never_show.length > 30 || body.never_show.some((v) => typeof v !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(v))) return json({ error: 'invalid never_show' }, 400); extra.never_show = [...new Set(body.never_show)]; }
     const [profile] = await rows(env, '/rest/v1/user_profile_v2?on_conflict=user_id', {
       method: 'POST',
       headers: { prefer: 'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify({
         user_id: context.user.id,
-        role: body.role,
+        role: ROLE_ALIASES[body.role] || body.role,
         industry: body.industry.trim(),
         region: body.region,
         timezone: body.timezone,
@@ -351,10 +329,22 @@ export async function handleBriefingRequest(req, env) {
         interests: [...new Set(interests)],
         blocked_topics: [...new Set(blockedTopics.map(value => value.trim()).filter(Boolean))],
         muted_sources: [...new Set(mutedSources.map(value => value.trim()).filter(Boolean))],
+        ...extra,
         updated_at: new Date().toISOString(),
       }),
     });
     return json({ profile });
+  }
+  if (url.pathname === '/api/brief' && req.method === 'GET') return await serveBrief(req, env, context, url);
+  if (url.pathname === '/api/brief/event' && req.method === 'POST') {
+    let body;
+    try { body = await req.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
+    const minutesUsed = Number(body?.minutes_used), done = Number(body?.items_done);
+    if (body?.event_name !== 'brief_completed' || !(minutesUsed >= 0 && minutesUsed <= 120) || !(Number.isInteger(done) && done >= 0 && done <= 30)) return json({ error: 'invalid brief event' }, 400);
+    await rows(env, '/rest/v1/events', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ user_id: context.user.id, name: 'brief_completed', props: { minutes_used: Math.round(minutesUsed * 10) / 10, items_done: done } }) });
+    // "New since your last brief" depends on this stamp; it is best-effort and silently skipped before migration 016 is run.
+    await rows(env, `/rest/v1/user_profile_v2?user_id=eq.${encodeURIComponent(context.user.id)}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ last_brief_at: new Date().toISOString() }) }).catch(() => {});
+    return json({ ok: true });
   }
   if (url.pathname === '/api/watchlist' && req.method === 'GET') {
     const watchlist = await rows(env,
@@ -453,7 +443,7 @@ async function composeEditionChunk(env, due, pool, now) {
   const userIds = [...new Set(due.map((slot) => slot.user_id))];
   const filter = inFilter(userIds);
   const [profiles, watchlist, feedback, previous] = await Promise.all([
-    rows(env, `/rest/v1/user_profile_v2?user_id=${filter}&select=user_id,role,industry,timezone,delivery_time,delivery_channel,brief_length,interests,blocked_topics,muted_sources,learned_weights`),
+    profileRows(env, `user_id=${filter}`, 'user_id,'),
     rows(env, `/rest/v1/watchlists?user_id=${filter}&select=user_id,kind,term`),
     rows(env, `/rest/v1/feedback?user_id=${filter}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=user_id,story_id,signal,source`),
     rows(env, `/rest/v1/editions?user_id=${filter}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=user_id,items&limit=1000`),

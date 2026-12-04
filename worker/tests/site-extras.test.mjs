@@ -22,7 +22,8 @@ test('A market quote is read from the feed, and a broken reply is never shown', 
   assert.equal(parseQuote({ id: 'x', name: 'X' }, yahoo(0, 10)), null);
   assert.equal(parseQuote({ id: 'x', name: 'X' }, yahoo('abc', 10)), null);
   assert.equal(parseQuote({ id: 'x', name: 'X' }, null), null);
-  assert.ok(MARKETS.some((m) => m.name === 'Sensex') && MARKETS.some((m) => m.name === 'Nifty 50') && MARKETS.some((m) => m.name === 'Nasdaq'));
+  assert.ok(MARKETS.some((m) => m.name === 'S&P 500') && MARKETS.some((m) => m.name === 'Nasdaq') && MARKETS.some((m) => m.name === 'Dow Jones'));
+  assert.ok(MARKETS.every((m) => ['US', 'GL'].includes(m.region)), 'no market is tied to another country');
 });
 
 test('GET /api/markets returns the index numbers, and 503 (so the page hides the panel) when the feed is down', async () => {
@@ -110,29 +111,31 @@ test('A wrong link shows a friendly page to people and {"error":"not found"} onl
 test('The teaser puts trusted outlets first, keeps direct links, fixes the country and hides repeats and unknown one-off sites', () => {
   const google = 'https://news.google.com/rss/articles/CBMiabc?oc=5';
   const items = teaserItems([
-    cluster('arch', 'Judge blocks construction of Trump’s massive arch', 'The Times of India', 'https://timesofindia.indiatimes.com/arch', { g: ['IN'], q: 0.9, story: { k: ['law', 'india'], tr: 0.75 } }),
-    cluster('rbi', 'RBI keeps repo rate unchanged', 'Mint', 'https://www.livemint.com/rbi', { g: ['IN'], q: 0.8, story: { k: ['markets', 'india'], tr: 0.85 } }),
+    cluster('arch', 'Judge blocks construction of Trump’s massive arch', 'The Washington Post', 'https://www.washingtonpost.com/arch', { g: ['EU'], q: 0.9, story: { k: ['law'], tr: 0.88 } }),
+    cluster('fed', 'Fed keeps interest rates unchanged', 'Reuters', 'https://www.reuters.com/fed', { g: ['US'], q: 0.8, story: { k: ['markets'], tr: 0.95 } }),
     cluster('junk', 'Cabinet approves a plan', 'Some Random Blog', 'https://random-blog.example/cabinet', { count: 1, q: 0.95 }),
     cluster('farm', 'Big news from a content farm', 'Devdiscourse', 'https://devdiscourse.example/news', { q: 0.99 }),
     cluster('deal', 'Best phone deals: 40% off today', 'Gadget Site', 'https://gadgets.example/deals', { q: 0.97 }),
-    cluster('rbi-copy', 'RBI keeps the repo rate unchanged', 'Mint Markets', 'https://www.livemint.com/rbi-2', { g: ['IN'], q: 0.7, story: { k: ['markets', 'india'] } }),
+    cluster('fed-copy', 'Fed keeps the interest rate unchanged', 'The Wall Street Journal', 'https://www.wsj.com/fed-2', { g: ['US'], q: 0.5, story: { k: ['markets'] } }),
+    cluster('promo', 'Buy This AI Stock Instead Of Nvidia', 'Some Finance Blog', 'https://blog.example/buy', { count: 3, q: 0.99 }),
     { story_id: 'two', source_count: 4, stories: [
       { id: 'g', t: 'Tesla recalls cars over software fault', u: google, s: 'Reuters', d: 1793000000, k: ['auto'], q: 0.6 },
       { id: 'd', t: 'Tesla recalls cars over software fault', u: 'https://www.bbc.com/news/tesla', s: 'BBC News', d: 1792999000, k: ['auto'], q: 0.6 },
     ] },
   ]);
   const ids = items.map((i) => i.c);
-  assert.deepEqual(ids.slice(0, 2), ['arch', 'rbi'].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)));
+  assert.deepEqual(ids.slice(0, 2), ['arch', 'fed'].sort((a, b) => ids.indexOf(a) - ids.indexOf(b)));
   assert.ok(!ids.includes('junk'), 'an unknown website on its own is never put on the front page');
   assert.ok(!ids.includes('farm'), 'content farms are blocked');
   assert.ok(!ids.includes('deal'), 'shopping deals are removed');
-  assert.ok(!ids.includes('rbi-copy'), 'the same story from a second cluster is shown once');
+  assert.ok(!ids.includes('fed-copy'), 'the same story from a second cluster is shown once');
+  assert.ok(!ids.includes('promo'), 'stock-promotion headlines are removed');
   assert.equal(items.find((i) => i.c === 'two').u, 'https://www.bbc.com/news/tesla', 'a direct link is chosen over a Google link');
   const arch = items.find((i) => i.c === 'arch');
-  assert.equal(arch.r, 'US', 'a US story from an Indian outlet is not marked India');
+  assert.equal(arch.r, 'US', 'a US story is marked US whatever edition carried it');
   assert.equal(arch.t, 'Judge Blocks Construction of Trump’s Massive Arch');
-  assert.equal(items.find((i) => i.c === 'rbi').r, 'IN');
-  assert.equal(arch.lg, 'timesofindia.indiatimes.com');
+  assert.equal(items.find((i) => i.c === 'fed').r, 'US');
+  assert.equal(arch.lg, 'washingtonpost.com');
 });
 
 test('The free top story gets its "why it matters" line from the AI note', () => {
@@ -156,7 +159,7 @@ test('The READ list is cleaned too: junk removed, country fixed, one headline st
   const row = (id, stories) => ({ story_id: id, source_count: 2, source_tier: 2, stories, embedding: [0.1, 0.2] });
   const { items } = leanPool([
     row('c1', [{ id: 'a', t: 'Best laptop deals: 40% off', u: 'https://x.example/a', s: 'Shop', d: 1, k: ['tech'] }]),
-    row('c2', [{ id: 'b', t: 'judge blocks trump arch', u: 'https://timesofindia.indiatimes.com/b', s: 'The Times of India', d: 1, k: ['law', 'india'], g: ['IN'] }]),
+    row('c2', [{ id: 'b', t: 'judge blocks trump arch', u: 'https://www.washingtonpost.com/b', s: 'The Washington Post', d: 1, k: ['law'], g: ['EU'] }]),
     row('c3', [{ id: 'v', t: 'channel video title in its OWN style', u: 'https://youtube.com/watch?v=1', s: 'Channel', d: 1, k: ['tech'], v: 1, vid: '1' }]),
   ], new Map());
   assert.equal(items.length, 2);

@@ -26,16 +26,16 @@ function installFetch(context, responder) {
   globalThis.fetch = responder;
 }
 
-test('edition ranking prioritizes a watchlist hit, scores explainably, and limits Lite length', () => {
+test('edition ranking prioritizes a watchlist hit, explains itself, drops unknown one-off outlets and fits the reader\'s time', () => {
   const stories = Array.from({ length: 14 }, (_, index) => ({
     story_id: `story${index}`,
     stories: [{
       id: `item${index}`, t: `Story title ${index}`, u: `https://news.example/${index}`,
-      s: 'Source', k: ['business'], g: ['IN'], embedding: [index === 0 ? 1 : 0, index === 1 ? 1 : 0],
+      s: index % 2 ? 'Reuters' : 'Source', tr: index % 2 ? 0.95 : undefined, k: ['business'], g: ['US'],
     }],
-    embedding: [index === 0 ? 1 : 0, index === 1 ? 1 : 0],
-    source_tier: index === 2 ? 1 : 3,
-    source_count: index === 2 ? 4 : 1,
+    embedding: Array.from({ length: 16 }, (_, i) => (i === index ? 1 : 0)),
+    source_tier: index === 2 ? 1 : index % 2 ? 2 : 4,
+    source_count: index === 2 ? 4 : index % 2 ? 2 : 1,
     published_at: new Date().toISOString(),
     expires_at: new Date(Date.now() + 864e5).toISOString(),
   }));
@@ -45,12 +45,15 @@ test('edition ranking prioritizes a watchlist hit, scores explainably, and limit
     why_it_matters: 'A grounded generic note.',
     category: 'business',
   }]));
-  const ranked = rankEdition(stories, notes, { interests: ['business'], region: 'IN' },
+  const ranked = rankEdition(stories, notes, { interests: ['business'], region: 'US', brief_length: 10 },
     [{ kind: 'company', term: 'Acme' }], [], 'lite');
-  assert.equal(ranked.items.length, 10);
-  assert.equal(ranked.items[0].c, 'story0');
-  assert.match(ranked.items[0].why_ranked_here, /Watchlist match/);
-  assert.equal(ranked.safely_ignore.length, 3);
+  assert.equal(ranked.items[0].c, 'story0', 'the watchlist hit leads, even from a small outlet');
+  assert.match(ranked.items[0].why_ranked_here, /On your watchlist: Acme/);
+  const ids = ranked.items.map((item) => item.c);
+  assert.ok(!ids.includes('story4') && !ids.includes('story6'), 'unknown single-source outlets are not shown to a senior reader');
+  assert.ok(ranked.items.length >= 5 && ranked.items.length <= 7, `10 minutes holds about 7 items, got ${ranked.items.length}`);
+  assert.ok(ranked.brief.budget.used_seconds <= 600);
+  assert.ok(ranked.safely_ignore.length <= 3 && ranked.safely_ignore.every((entry) => entry.story_id && entry.headline));
 });
 
 test('weekly preference learning weights recent feedback without exposing user content', () => {

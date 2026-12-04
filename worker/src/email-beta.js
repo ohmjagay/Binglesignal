@@ -306,7 +306,7 @@ async function settings(req, env, context) {
       rows(env, `/rest/v1/email_reports?user_id=eq.${encodeURIComponent(context.user.id)}&select=report_key,kind,email_count,report,delivery_status,created_at&order=created_at.desc&limit=30`),
     ]);
     return json({
-      settings: { timezone: context.beta?.timezone || 'Asia/Kolkata', digest_time: context.beta?.digest_time || '07:00', daily_limit: BETA_DAILY_LIMIT },
+      settings: { timezone: context.beta?.timezone || 'America/New_York', digest_time: context.beta?.digest_time || '07:00', daily_limit: BETA_DAILY_LIMIT },
       connections,
       reports,
       beta_enabled: Boolean(context.beta),

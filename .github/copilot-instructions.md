@@ -11,4 +11,11 @@
 9. Add or update automated tests for every change, and run `npm test` after each task. Do not mark a task done while tests fail.
 10. Keep code clear and small, with comments for non-developers where useful. Do not add AdSense or third-party scripts to authenticated pages.
 11. DeepSeek is the only AI provider (`worker/src/deepseek.js`). Never add Anthropic or OpenAI calls. Keep DeepSeek thinking mode disabled for JSON jobs. Embeddings stay on Cloudflare Workers AI because DeepSeek has no embeddings API. Send the model only public news text (or email text the user explicitly consented to), never account data.
-12. Razorpay is the only payment rail and there is one plan (BingleSignal Briefing, stored as plan `lite`). Legacy `pro` and `global` code paths exist only so old subscribers keep working.
+12. PayPal (US dollars) is the only payment rail and there is one plan (BingleSignal Briefing, stored as plan `lite`). The old Razorpay code is dormant behind `RAZORPAY_ENABLED=true`; do not extend it, and delete it once PayPal or Stripe is live.
+
+
+## United States focus and Featured 15 Minutes (added with the US release)
+13. BingleSignal serves the United States. Do not add India-specific sources, categories, currencies, payment rails or copy. `worker/tests/us-focus.test.mjs` fails if India, rupee, GST, UPI or Razorpay text appears in a customer-facing file.
+14. The ranking brain lives in `worker/src/ranking.js` (pure functions, no network). `/api/brief` and the daily edition both call it. Change weights only together with a test in `worker/tests/ranking.test.mjs`.
+15. No account data (role, city, decisions, email) is ever sent to an AI provider. Per-role "why it matters" lines are written once per story from public text (`role_impacts`) and the Worker only picks one.
+16. Gates beat scores: unknown one-off outlets, stock promotion, shorts and unvetted live streams must never reach a reader, however well they score.

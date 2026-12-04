@@ -6,8 +6,7 @@ const SB = BS.supabaseUrl, KEY = BS.supabaseKey, ENFORCE = BS.paywall !== false;
 // Everything the pricing page says (name, bullets, heading, price) lives in public/config.js, so you edit it there.
 const PLAN = Object.assign({ heading: 'One plan. The whole briefing.', note: 'Free for 7 days, no card needed. Subscribe during your trial and the days you have left are added to your plan. Cancel any time.',
   name: 'BingleSignal Briefing', label: 'Daily briefing', tagline: "The signal from today's news, summarised for you, with videos picked for how you watch.", features: [], soon: [],
-  fine: 'One price worldwide: {usd} a month. In India you can pay the same price in rupees at the live exchange rate, and you see the exact total before you pay. If you pay in US dollars your bank may add its own exchange rate and fees. Payments are processed by Razorpay.',
-  usdNote: 'International card. Your bank may add its own exchange rate and fees, and some Indian cards block dollar payments.',
+  fine: '{usd} a month, billed in US dollars through PayPal. You can cancel any time from your Account page.',
   faqHeading: 'Questions', faq: [] }, BS.plan || {});
 const PLAN_NAME = PLAN.name;
 // [text, live?]  live = works today, otherwise shown as "soon" (we never sell what is not built)
@@ -17,9 +16,8 @@ const USD = Number(BS.price?.usd ?? 5);   // one price worldwide
 // Free trial: 7 days for every new account. Subscribing during it keeps the days left: the worker takes the first payment on the day the
 // trial ends, so those days are added to the plan. This file only words it; what is charged is decided in worker/src/index.js.
 const fill = (s) => esc(s).replace(/\{usd\}/g, () => '$' + USD);   // text typed in config.js: {usd} becomes the price, e.g. $5
-const money = (n) => Number(n).toLocaleString('en-IN');
-let ACC = null, ENVI = null, INT = 'month', QUOTE = null, NOTICE = '', busy = false, pendingMfaEnrollment = null;
-let PAYSTEP = null, PAYER = 'Razorpay';   // PAYSTEP 'choose' = PayPal first / "Choose another option"; 'other' = the Razorpay screens below
+let ACC = null, ENVI = null, INT = 'month', NOTICE = '', busy = false, pendingMfaEnrollment = null;
+let PAYSTEP = null, PAYER = 'PayPal';   // PAYSTEP 'choose' = the PayPal confirmation step
 const acc = { get now() { return ACC; }, ready: Promise.resolve() };
 window.BSAccess = acc;
 const authed = () => !!window.BSAuth?.has?.();
@@ -29,11 +27,6 @@ const dayWord = (n) => `${n} day${n === 1 ? '' : 's'}`;
 const trialLine = (a) => a.trial_subscribed
   ? `You have subscribed. Your free trial runs until <b>${fd(a.trial_ends_at)}</b> (${dayWord(a.days_left)} left) and your first payment is taken then.`
   : `Trial ends on <b>${fd(a.trial_ends_at)}</b> (${dayWord(a.days_left)} left). Subscribe before then and the ${a.days_left === 1 ? 'day' : 'days'} you have left ${a.days_left === 1 ? 'is' : 'are'} added to your plan: your first payment is taken on <b>${fd(a.trial_ends_at)}</b>.`;
-const tzIN = () => /Kolkata|Calcutta/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
-const loadScript = (src) => new Promise((ok, no) => {
-  if (document.querySelector(`script[src="${src}"]`)) return ok();
-  const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load the payment window')); document.head.appendChild(s);
-});
 
 async function env() {
   if (ENVI) return ENVI;
@@ -41,7 +34,6 @@ async function env() {
   ENVI.rails = ENVI.rails || {};
   return ENVI;
 }
-const region = (e) => ((e.country ? e.country === 'IN' : tzIN()) ? 'IN' : 'GL');
 
 async function loadAccessNow() {
   if (!authed()) { ACC = null; paintBanner(); return null; }
@@ -81,38 +73,19 @@ function frame(inner) {
   p.hidden = false; $('#home').hidden = true; $('#app').hidden = true; window.scrollTo(0, 0);
 }
 
-// India only: the "how would you like to pay" step. The rupee figure is the live quote from /api/quote (the server recomputes it at checkout).
-function payBox(e) {
-  const q = QUOTE?.inr, rails = e.rails || {}, out = [];
-  if (NOTICE) out.push(`<p class="err" role="status">${esc(NOTICE)}</p>`);
-  if (q && rails.razorpay_inr) {
-    const gst = q.gst_percent > 0 ? ` + ${esc(q.gst_percent)}% GST ₹${money(q.gst_inr)}` : '';
-    const rounding = q.rounding_inr > 0 ? ` + ₹${money(q.rounding_inr)} rounding` : '';
-    out.push(`<button class="btn fill wide" data-pay="INR">Pay ₹${money(q.total_inr)} a month in rupees</button>`
-      + `<small class="mu">$${USD.toFixed(2)} at today's rate (₹${esc(q.rate)} per $1) = ₹${money(q.base_inr)}${gst}${rounding}. Your rupee amount is fixed when you subscribe and stays the same every month.</small>`);
-  } else if (rails.razorpay_inr) {
-    out.push('<small class="mu">The live rupee price is unavailable right now. Please try again in a minute.</small>');
-  }
-  if (rails.razorpay_usd) out.push(`<button class="btn wide" data-pay="USD">Pay $${USD.toFixed(2)} a month in US dollars</button>${PLAN.usdNote ? `<small class="mu">${esc(PLAN.usdNote)}</small>` : ''}`);
-  out.push('<button class="btn sm" data-pay-cancel>Back</button>');
-  return `<div class="paybox" role="group" aria-label="Choose how to pay"><p class="mu">How would you like to pay?</p>${out.join('')}</div>`;
-}
 
-// PayPal is the first choice. Everything Razorpay does (rupees, dollars, cards, UPI) is behind "Choose another option" and is unchanged.
-function chooseBox(e) {
-  const rails = e.rails || {}, india = region(e) === 'IN';
-  const otherReady = india ? !!(rails.razorpay_inr || rails.razorpay_usd) : !!rails.razorpay_usd;
+// PayPal is the payment method: one button, US dollars.
+function chooseBox() {
   const out = [];
   if (NOTICE) out.push(`<p class="err" role="status">${esc(NOTICE)}</p>`);
   out.push(`<button class="btn fill wide" data-pay-paypal>Pay $${USD.toFixed(2)} a month via PayPal</button><small class="mu">You pay in US dollars. PayPal may add its own currency conversion if your account uses another currency.</small>`);
-  if (otherReady) out.push('<button class="btn wide" data-pay-other>Choose another option</button>');
   out.push('<button class="btn sm" data-pay-back>Back</button>');
-  return `<div class="paybox" role="group" aria-label="Choose how to pay"><p class="mu">How would you like to pay?</p>${out.join('')}</div>`;
+  return `<div class="paybox" role="group" aria-label="Confirm payment">${out.join('')}</div>`;
 }
 
 async function pricing() {
-  const e = await env(), india = region(e) === 'IN', rails = e.rails || {};
-  const ready = !!rails.paypal || (india ? !!(rails.razorpay_inr || rails.razorpay_usd) : !!rails.razorpay_usd);
+  const e = await env(), rails = e.rails || {};
+  const ready = !!rails.paypal;
   const active = ACC?.status === 'active';
   const trialing = ACC?.status === 'trialing', trialSubscribed = trialing && !!ACC.trial_subscribed;
   let cta;
@@ -120,8 +93,7 @@ async function pricing() {
   else if (active) cta = '<button class="btn wide" disabled>Your current plan</button>';
   else if (trialSubscribed) cta = `<button class="btn wide" disabled>Subscribed</button><small class="mu">Your free trial runs until <b>${fd(ACC.trial_ends_at)}</b>. Your first payment of $${USD} is taken then.</small>`;
   else if (!ready) cta = '<button class="btn wide" disabled>Payments opening soon</button><small class="mu">Please check back shortly.</small>';
-  else if (PAYSTEP === 'choose' && rails.paypal) cta = chooseBox(e);
-  else if (QUOTE && india) cta = payBox(e);
+  else if (PAYSTEP === 'choose' && rails.paypal) cta = chooseBox();
   else cta = `<button class="btn fill wide" data-plan="lite">Subscribe · $${USD}/month</button>`;
   // Still in the free trial: say what subscribing now does. Nothing is charged until the trial is over, so the days left are added to the plan.
   if (trialing && !trialSubscribed && ready) cta += `<small class="mu"><b>Nothing is charged today.</b> Your ${dayWord(ACC.days_left)} of free trial are added to your plan${fd(ACC.trial_ends_at) ? `: your first payment is on <b>${fd(ACC.trial_ends_at)}</b>` : ''}.</small>`;
@@ -140,29 +112,15 @@ async function pricing() {
   frame(`<section class="pxh"><h1 class="serif">${esc(PLAN.heading)}</h1><p class="tag">${esc(PLAN.note)}</p>${proofLine}</section><div class="plans">${card}</div><p id="pxmsg" class="err" role="status"></p>${compareCard}${reviewCard}${faqCard}<p class="mu fine">${fill(PLAN.fine)} <a href="/refund">Refunds &amp; cancellation</a> · <a href="/terms">Terms</a></p>`);
 }
 
-// Step 1 of paying. With PayPal switched on, everybody first sees "Pay via PayPal" and "Choose another option".
+// Step 1 of paying: confirm, then PayPal.
 async function startPay() {
   if (busy) return;
   const e = await env();
-  if (e.rails?.paypal) { PAYSTEP = 'choose'; NOTICE = ''; return pricing(); }
-  return payOtherWay(e);
+  NOTICE = e.rails?.paypal ? '' : 'Payments are opening soon. Please check back shortly.';
+  PAYSTEP = e.rails?.paypal ? 'choose' : null;
+  return pricing();
 }
 
-// The Razorpay path, exactly as it was. Outside India there is nothing to choose, so go straight to the dollar checkout.
-async function payOtherWay(e) {
-  if (busy) return;
-  e = e || await env();
-  PAYSTEP = 'other';
-  if (region(e) !== 'IN' || !e.rails?.razorpay_inr) return checkout('USD');
-  busy = true; NOTICE = '';
-  try {
-    const r = await fetch('/api/quote', { cache: 'no-store' });
-    const j = r.ok ? await r.json() : {};
-    QUOTE = { inr: j.inr || null };
-  } catch { QUOTE = { inr: null }; }
-  finally { busy = false; }
-  pricing();
-}
 
 // PayPal: the server creates the subscription and gives us PayPal's approval page; we send the customer there.
 async function checkoutPaypal() {
@@ -179,25 +137,6 @@ async function checkoutPaypal() {
   finally { if (!left) { busy = false; pricing(); } }
 }
 
-async function checkout(currency) {
-  if (busy) return; busy = true; let opened = false;
-  const msg = (t) => { const m = $('#pxmsg'); if (m) m.textContent = t; };
-  try {
-    const t = await window.BSAuth.token();
-    const body = { interval: 'month', currency };
-    if (currency === 'INR' && QUOTE?.inr) body.expected_total_inr = QUOTE.inr.total_inr;   // the price the customer just saw: the server refuses if the rate moved since
-    const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 401) { window.BSAuth.expired(); msg('Your session ended. Please sign in again, then press Subscribe once more.'); return; }
-    if (r.status === 409 && j.code === 'rate_changed' && j.quote) { QUOTE = { inr: j.quote }; NOTICE = j.error; await pricing(); return; }
-    if (!r.ok) throw new Error(j.error || 'checkout failed');
-    if (j.provider === 'global') { opened = true; location.href = j.url; return; } // an old, still-open checkout from the previous provider
-    await loadScript('https://checkout.razorpay.com/v1/checkout.js');
-    new window.Razorpay({ key: j.key_id, subscription_id: j.subscription_id, name: 'BingleSignal', description: PLAN_NAME, prefill: { email: window.BSAuth.user()?.email || '' }, theme: { color: '#D4B46A' }, handler: (response) => { activating(response?.razorpay_payment_id); }, modal: { ondismiss: () => { busy = false; } } }).open();
-    opened = true;
-  } catch (err) { msg('Could not start checkout: ' + err.message + '. Please try again, or email us and we will set it up.'); }
-  finally { if (!opened) busy = false; }
-}
 
 const POLL_MS = Number(BS.pollMs) > 0 ? Number(BS.pollMs) : 3000;   // how often we ask "is the plan active yet?"
 async function activating(paymentId, who) {
@@ -434,12 +373,9 @@ function pageFailed(err) {
 const onAuth = () => { const p = loadAccess(); acc.ready = p; p.then(() => page()).catch(pageFailed); };
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest?.('[data-plan],[data-pay],[data-pay-cancel],[data-pay-paypal],[data-pay-other],[data-pay-back],#cx,#delete-email-data,#mfa-start,[data-so],[data-mt],[data-um],[data-personalize],[data-recheck]'); if (!t) return;
+  const t = e.target.closest?.('[data-plan],[data-pay-paypal],[data-pay-back],#cx,#delete-email-data,#mfa-start,[data-so],[data-mt],[data-um],[data-personalize],[data-recheck]'); if (!t) return;
   if (t.dataset.payPaypal !== undefined) checkoutPaypal();
-  else if (t.dataset.payOther !== undefined) payOtherWay();
   else if (t.dataset.payBack !== undefined) { PAYSTEP = null; NOTICE = ''; pricing(); }
-  else if (t.dataset.payCancel !== undefined) { QUOTE = null; NOTICE = ''; PAYSTEP = ENVI?.rails?.paypal ? 'choose' : null; pricing(); }
-  else if (t.dataset.pay) checkout(t.dataset.pay);
   else if (t.dataset.plan) startPay();
   else if (t.id === 'delete-email-data') deleteEmailData();
   else if (t.id === 'mfa-start') startMfaEnrollment();

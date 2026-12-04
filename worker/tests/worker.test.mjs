@@ -9,7 +9,7 @@ import { betaTestReport, handleEmailRequest, isValidBetaSchedule } from '../src/
 const env = {
   SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service',
   INR_UNIT_RUPEES: '5',   // the tests in this file were written for the older five-rupee mode; the exact-rupee mode has its own tests
-  RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_WEBHOOK_SECRET: 'hooksecret',
+  RAZORPAY_ENABLED: 'true', RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_WEBHOOK_SECRET: 'hooksecret',
   RAZORPAY_PLAN_PRO_MONTHLY: 'plan_pro_m', RAZORPAY_PLAN_LITE_MONTHLY: 'plan_lite_m',
   RAZORPAY_PLAN_PRO_YEARLY: 'plan_pro_y', RAZORPAY_PLAN_LITE_YEARLY: 'plan_lite_y',
   RAZORPAY_PLAN_PRO_MONTHLY_USD: 'plan_pro_usd_m', RAZORPAY_PLAN_LITE_MONTHLY_USD: 'plan_lite_usd_m',
@@ -80,7 +80,7 @@ test('Public pricing is centralized: one $5 price for everyone, editable plan te
 
 test('Trust page, security contact, and Google Limited Use wording are published', async () => {
   const trust = await readFile(new URL('../../public/trust.html', import.meta.url), 'utf8');
-  const security = await readFile(new URL('../../.well-known/security.txt', import.meta.url), 'utf8');
+  const security = await readFile(new URL('../../public/.well-known/security.txt', import.meta.url), 'utf8');
   const privacy = await readFile(new URL('../../public/privacy.html', import.meta.url), 'utf8');
   const contact = await readFile(new URL('../../public/contact.html', import.meta.url), 'utf8');
   assert.match(trust, /Email data lifecycle/);
@@ -345,9 +345,15 @@ test('Global mapping: on_hold -> past_due; email-only webhooks are ignored', () 
   assert.equal(mapGlobal(ev('payment.succeeded')), null);
 });
 
-test('Health endpoint reports the visitor country (pricing page uses it to show INR or USD)', async () => {
-  const res = await worker.fetch(new Request('https://binglesignal.com/api/health', { headers: { 'cf-ipcountry': 'IN' } }), env);
-  assert.equal((await res.json()).country, 'IN');
+test('Health says the legacy rupee rail is on only when RAZORPAY_ENABLED is set, and never reports the visitor country', async () => {
+  const get = async (e) => (await worker.fetch(new Request('https://binglesignal.com/api/health', { headers: { 'cf-ipcountry': 'IN' } }), e)).json();
+  const on = await get(env);
+  assert.equal(on.razorpay_enabled, true);
+  assert.equal('country' in on, false, 'the site is US-only: nothing depends on the visitor country');
+  const { RAZORPAY_ENABLED: _off, ...without } = env;
+  const off = await get(without);
+  assert.equal(off.razorpay_enabled, false);
+  assert.deepEqual([off.rails.razorpay, off.rails.razorpay_inr, off.rails.razorpay_usd], [false, false, false], 'with the switch off, Razorpay is never offered, whatever keys are present');
 });
 
 test('Health says which Razorpay plans are configured and never exposes a secret', async () => {
@@ -361,7 +367,7 @@ test('Health says which Razorpay plans are configured and never exposes a secret
 });
 
 const teaserCluster = (id, q, extra = {}) => ({ story_id: id, source_count: 3, stories: [{
-  id: `${id}-a`, t: `Headline ${id}`, u: `https://news.example/${id}`, s: 'Example News', d: 1793000000, k: ['business'], q, g: ['IN'], ...extra,
+  id: `${id}-a`, t: `Headline ${id}`, u: `https://news.example/${id}`, s: 'Example News', d: 1793000000, k: ['business'], q, g: ['US'], ...extra,
 }] });
 
 test('Teaser items are headline-only, best first, and skip videos and unsafe links', () => {
@@ -373,7 +379,7 @@ test('Teaser items are headline-only, best first, and skip videos and unsafe lin
   assert.deepEqual(items.map((item) => item.c), ['high', 'mid']);
   assert.deepEqual(Object.keys(items[0]).sort(), ['c', 'd', 'id', 'k', 'lg', 'n', 'q', 'r', 's', 't', 'u']);   // lg = website of the source, for its small logo
   assert.equal(items[0].lg, 'news.example');
-  assert.equal(items[0].r, 'IN');
+  assert.equal(items[0].r, 'US');
   assert.equal(items[0].d, new Date(1793000000 * 1000).toISOString());
 });
 

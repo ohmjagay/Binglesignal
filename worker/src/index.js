@@ -5,9 +5,11 @@
 //   GET  /api/logo?d=    the small icon of a news website, through our own server (cached 30 days)
 //   GET  /api/health
 //   GET  /api/teaser             public teaser of today's top stories: headline plus a short AI summary for the hover box (cached 5 minutes)
-//   GET  /api/quote              live $5 -> INR quote (+GST) shown on the checkout step in India
-//   POST /api/checkout           logged-in user subscribes to the single Briefing plan -> Razorpay subscription (INR or USD)
-//   POST /api/webhooks/razorpay  Razorpay tells us a payment happened
+//   GET  /api/quote              (legacy, only when RAZORPAY_ENABLED=true) live $5 -> INR quote (+GST)
+//   GET  /api/brief?minutes=5|15|30   Featured 15 Minutes: a time-budgeted brief composed for the signed-in reader (no AI call)
+//   POST /api/brief/event         records that a brief was finished
+//   POST /api/checkout           logged-in user subscribes to the single Briefing plan -> PayPal subscription (US dollars)
+//   POST /api/webhooks/razorpay  (legacy, only when RAZORPAY_ENABLED=true) Razorpay tells us a payment happened
 //   POST /api/webhooks/paypal    PayPal tells us a subscription or payment changed (worker/src/paypal.js)
 //   POST /api/webhooks/global    LEGACY: kept only so subscribers who paid through the old global provider keep working
 // Secrets needed: see wrangler.example.toml
@@ -48,6 +50,10 @@ function safeEqual(a, b) {
 }
 
 // ---------- signature checks (proof the message really came from the payment provider) ----------
+// BingleSignal sells to the United States in US dollars through PayPal. The older Razorpay (rupee / GST / UPI) code is kept only as a dormant
+// safety net: it does nothing unless the Worker variable RAZORPAY_ENABLED is exactly "true". Delete it once PayPal (or Stripe) is live.
+export const razorpayEnabled = (env) => String(env?.RAZORPAY_ENABLED || '').toLowerCase() === 'true';
+
 export async function verifyRazorpay(raw, signature, secret) {
   if (!signature || !secret) return false;
   return safeEqual(toHex(await hmac(enc.encode(secret), raw)), signature);
@@ -258,8 +264,8 @@ async function handleCheckout(req, env) {
   const plan = 'lite';
   const interval = 'month';
   if (body.interval && body.interval !== 'month') return json({ error: 'Only monthly billing is available.' }, 400);
-  const wantsPaypal = body.provider === 'paypal';   // PayPal is always US dollars; every other request is Razorpay exactly as before
-  const currency = wantsPaypal ? 'USD' : (body.currency || (req.headers.get('cf-ipcountry') === 'IN' ? 'INR' : 'USD'));
+  const wantsPaypal = body.provider === 'paypal' || !razorpayEnabled(env);   // PayPal is always US dollars; the legacy Razorpay path needs RAZORPAY_ENABLED=true
+  const currency = wantsPaypal ? 'USD' : (body.currency || 'USD');
   const gstin = typeof body.gstin === 'string' ? body.gstin.trim().toUpperCase() : '';
   if (!['INR', 'USD'].includes(currency)) return json({ error: 'currency must be INR or USD' }, 400);
   if (gstin && (currency !== 'INR' || !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin))) {
@@ -480,7 +486,7 @@ async function handlePlanSwitch(req, env) {
 
 // Which Razorpay plans are configured (the pricing page greys the button out when its currency is not ready).
 export function razorpayRails(env) {
-  const keys = !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+  const keys = razorpayEnabled(env) && !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
   const razorpay_inr = keys && !!env.RAZORPAY_PLAN_LITE_MONTHLY;
   const razorpay_usd = keys && !!env.RAZORPAY_PLAN_LITE_MONTHLY_USD;
   return { razorpay: razorpay_inr || razorpay_usd, razorpay_inr, razorpay_usd };
@@ -514,7 +520,7 @@ export function teaserItems(clusters, limit = 30) {
       score: q * trust,
       item: {
         id: rep.id, t: rep.t, u: rep.u, s: rep.s, d: new Date(ms).toISOString(),
-        r: ['IN', 'US', 'EU'].includes(rep.g?.[0]) ? rep.g[0] : 'GL',
+        r: ['US', 'EU'].includes(rep.g?.[0]) ? rep.g[0] : 'GL',
         k: Array.isArray(rep.k) ? rep.k.slice(0, 5) : [], c: cluster.story_id, n: count, q: Number(rep.q) || 0,
         ...(logo ? { lg: logo } : {}),
       },
@@ -603,10 +609,10 @@ export default {
       }
       if (p === '/api/health') {
         const missing = missingSupabaseConfig(env);
-        return json({ ok: true, time: new Date().toISOString(), country: req.headers.get('cf-ipcountry') || null,
+        return json({ ok: true, time: new Date().toISOString(), razorpay_enabled: razorpayEnabled(env),
           rails: { ...razorpayRails(env), paypal: paypalConfigured(env) },
           paypal_mode: paypalMode(env),
-          // Launch-day check: razorpay_mode must say "live", and gst_percent must be 0 if you have no GSTIN. Shows no key and no secret.
+          // Launch-day check: paypal_mode must say "live". razorpay_* only matter if the legacy switch is on. Shows no key and no secret.
           razorpay_mode: razorpayMode(env), gst_percent: gstPercent(env),
           // true = this Worker can see the setting. Names only, never values. All three must be true for READ/WATCH to work.
           supabase: { url: !missing.includes('SUPABASE_URL'), anon_key: !missing.includes('SUPABASE_ANON_KEY'), service_key: !missing.includes('SUPABASE_SERVICE_ROLE_KEY') } });
@@ -618,12 +624,12 @@ export default {
         return await handleDeliveryRequest(req, env);
       }
       if (['/api/pool', '/api/edition/latest', '/api/edition/event', '/api/metrics',
-        '/api/feedback', '/api/profile', '/api/watchlist'].includes(p)) {
+        '/api/feedback', '/api/profile', '/api/watchlist', '/api/brief', '/api/brief/event'].includes(p)) {
         return await handleBriefingRequest(req, env);
       }
       if (p === '/api/privacy/delete-email-data') return await handleDeleteEmailData(req, env);
       if (p.startsWith('/api/email/')) return await handleEmailRequest(req, env);
-      if (p === '/api/quote' && req.method === 'GET') return await handleQuote(req, env);
+      if (p === '/api/quote' && req.method === 'GET') return razorpayEnabled(env) ? await handleQuote(req, env) : await notFound(req, env);
       if (req.method !== 'POST') return await notFound(req, env);
       if (p === '/api/checkout' || p === '/api/cancel' || p === '/api/plan/switch') {
         const action = p === '/api/checkout' ? 'checkout' : p === '/api/cancel' ? 'cancel' : 'plan_switch';
@@ -637,7 +643,7 @@ export default {
         if (action === 'cancel') return await handleCancel(req, env);
         return await handlePlanSwitch(req, env);
       }
-      if (p === '/api/webhooks/razorpay') return await handleRazorpay(req, env);
+      if (p === '/api/webhooks/razorpay') return razorpayEnabled(env) ? await handleRazorpay(req, env) : await notFound(req, env);
       if (p === '/api/webhooks/paypal') return await handlePaypal(req, env);
       if (p === '/api/webhooks/global') return await handleGlobal(req, env);
       return await notFound(req, env);

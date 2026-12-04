@@ -1,4 +1,4 @@
-// Runs the real public/premium.js inside a fake browser to prove PayPal is the first choice and Razorpay sits behind "Choose another option".
+// Runs the real public/premium.js inside a fake browser to prove PayPal is the one way to pay (US dollars).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -51,21 +51,19 @@ async function boot({ country = 'IN', rails = {}, quote, signedIn = true, access
   };
 }
 
-const rails = { paypal: true, razorpay_inr: true, razorpay_usd: true };
+const rails = { paypal: true };
 
-test('With PayPal on, Subscribe shows PayPal first and "Choose another option", and nothing is charged yet', async () => {
+test('With PayPal on, Subscribe shows the PayPal button and nothing is charged yet', async () => {
   const app = await boot({ rails });
   await app.subscribe();
   assert.match(app.page, /data-pay-paypal>Pay \$5\.00 a month via PayPal/);
-  assert.match(app.page, /data-pay-other>Choose another option/);
-  assert.ok(app.page.indexOf('data-pay-paypal') < app.page.indexOf('data-pay-other'), 'PayPal comes first');
-  assert.doesNotMatch(app.page, /data-pay="INR"|data-pay="USD"/, 'the Razorpay buttons are hidden until the customer asks for another option');
+  assert.doesNotMatch(app.page, /data-pay-other|data-pay="INR"|data-pay="USD"/, 'there is no other payment option');
   assert.equal(app.fetches.some((f) => f.url.endsWith('/api/checkout')), false);
   assert.equal(app.razorpay.length, 0);
 });
 
 test('Pay via PayPal asks the server for a PayPal checkout and sends the customer to PayPal', async () => {
-  for (const country of ['IN', 'DE']) {
+  for (const country of ['US', 'DE']) {
     const app = await boot({ country, rails });
     await app.subscribe();
     await app.click({ payPaypal: '' });
@@ -76,38 +74,8 @@ test('Pay via PayPal asks the server for a PayPal checkout and sends the custome
   }
 });
 
-test('Choose another option opens the unchanged Razorpay screens (India: rupees and dollars; elsewhere: the dollar checkout)', async () => {
-  const india = await boot({ rails });
-  await india.subscribe();
-  await india.click({ payOther: '' });
-  assert.match(india.page, /data-pay="INR">Pay ₹525 a month in rupees/);
-  assert.match(india.page, /data-pay="USD">Pay \$5\.00 a month in US dollars/);
-  await india.pay('INR');
-  assert.equal(india.razorpay.length, 1);
-  assert.equal(india.razorpay[0].subscription_id, 'sub_1');
-  assert.equal(india.fetches.find((f) => f.url.endsWith('/api/checkout')).body.provider, undefined, 'Razorpay requests are exactly what they were');
-  await india.back();
-  assert.match(india.page, /data-pay-paypal/, 'Back from the Razorpay screen returns to the PayPal choice');
-  const germany = await boot({ country: 'DE', rails });
-  await germany.subscribe();
-  await germany.click({ payOther: '' });
-  assert.equal(germany.razorpay.length, 1);
-  assert.equal(germany.fetches.find((f) => f.url.endsWith('/api/checkout')).body.currency, 'USD');
-});
-
-test('If Razorpay is not ready, only PayPal is offered; if PayPal is off, nothing changes', async () => {
-  const only = await boot({ country: 'DE', rails: { paypal: true } });
-  await only.subscribe();
-  assert.match(only.page, /data-pay-paypal/);
-  assert.doesNotMatch(only.page, /data-pay-other/);
-  const off = await boot({ rails: { razorpay_inr: true, razorpay_usd: true } });
-  await off.subscribe();
-  assert.doesNotMatch(off.page, /data-pay-paypal/);
-  assert.match(off.page, /data-pay="INR"/);
-});
-
 test('A PayPal error is shown to the customer and they stay on the choice screen', async () => {
-  const app = await boot({ rails, paypalCheckout: () => Response.json({ error: 'PayPal could not start the checkout. Please try again, or choose another option.' }, { status: 502 }) });
+  const app = await boot({ rails, paypalCheckout: () => Response.json({ error: 'PayPal could not start the checkout. Please try again in a moment.' }, { status: 502 }) });
   await app.subscribe();
   await app.click({ payPaypal: '' });
   assert.match(app.page, /Could not start PayPal: PayPal could not start the checkout/);
@@ -132,4 +100,10 @@ test('Subscribing through PayPal during the free trial shows the first payment d
   await new Promise((r) => setTimeout(r, 100));
   assert.match(app.page, /You are subscribed/);
   assert.match(app.page, /first payment of \$5 is taken then/);
+});
+
+test('If PayPal is not configured, nothing can be bought and the page says so', async () => {
+  const off = await boot({ rails: { paypal: false } });
+  assert.match(off.page, /Payments opening soon/);
+  assert.doesNotMatch(off.page, /data-pay-paypal|data-plan=/);
 });

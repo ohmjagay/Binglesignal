@@ -1,3 +1,5 @@
+> **LEGACY. Not used by the US release.** BingleSignal now bills in US dollars through PayPal (docs/PAYPAL_SETUP.md). Razorpay stays off unless the Worker variable `RAZORPAY_ENABLED` is `true`. Kept only for rollback.
+
 # Razorpay setup: $5 a month worldwide, rupees + GST in India
 
 **What is already built:** a Razorpay *Subscriptions* flow (monthly auto-renewal). The browser never decides who has paid. Razorpay calls your webhook, the Worker checks its signature, and only then is the account unlocked.

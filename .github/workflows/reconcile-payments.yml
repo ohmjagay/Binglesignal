@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   reconcile:
+    # Legacy Razorpay reconciliation: runs only if you set the repository variable RAZORPAY_ENABLED to true. BingleSignal bills through PayPal in US dollars.
+    if: ${{ vars.RAZORPAY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

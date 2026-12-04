@@ -18,14 +18,16 @@ const opaqueLink = (code) => {
   return `https://news.google.com/rss/articles/${b64url([0x08, 0x13, 0x22, body.length, ...body, 0xd2, 0x01, 0x00])}?oc=5`;
 };
 
-const ARCH = gnLink('https://timesofindia.indiatimes.com/world/us/trump-arch-blocked/articleshow/1.cms');
-const SENSEX = opaqueLink('AU_yqLsensexcode0001');
+const ARCH = gnLink('https://www.washingtonpost.com/politics/2026/trump-arch-blocked/1/');
+const FED = opaqueLink('AU_yqLfedcode0001');
 const now = new Date().toUTCString();
 const item = (title, link, source, minutesAgo = 30) =>
   `<item><title>${title} - ${source}</title><link>${link}</link><pubDate>${new Date(Date.now() - minutesAgo * 60e3).toUTCString()}</pubDate><description></description><source url="https://example.com">${source}</source></item>`;
 const GOOGLE_XML = `<?xml version="1.0"?><rss><channel>${[
-  item('Judge blocks construction of Donald Trump&apos;s massive arch', ARCH, 'The Times of India'),
-  item('Sensex jumps 400 points as RBI holds repo rate', SENSEX, 'Mint', 20),
+  item('Judge blocks construction of Donald Trump&apos;s massive arch', ARCH, 'The Washington Post'),
+  item('Fed holds rates steady as Wall Street rallies', FED, 'Reuters', 20),
+  item('Buy This AI Stock Instead Of Nvidia', gnLink('https://promo.example.com/buy'), 'Stock Tips Daily', 18),
+  item('Fresh pics from a creator posted to Medium', gnLink('https://medium.com/@someone/post'), 'Medium', 12),
   item('Best laptop deals this week: 40% off top brands', gnLink('https://deals.example.com/laptops'), 'Gadget Deals', 25),
   item('Hippo at city zoo gives birth to rare calf', gnLink('https://www.bbc.com/news/hippo'), 'BBC News', 15),
   item('Cabinet approves new defence procurement plan', gnLink('https://devdiscourse.example.com/cabinet'), 'Devdiscourse', 10),
@@ -58,7 +60,7 @@ async function runIngest() {
     }
     if (url.includes('batchexecute')) {
       lookups.push(url);
-      return new Response(`)]}'\n\n${JSON.stringify([['wrb.fr', 'Fbv4je', JSON.stringify(['garturlres', 'https://www.livemint.com/market/sensex-jumps-11.html', 1]), null, null, null, 'generic'], ['di', 5]])}`);
+      return new Response(`)]}'\n\n${JSON.stringify([['wrb.fr', 'Fbv4je', JSON.stringify(['garturlres', 'https://www.reuters.com/markets/us/fed-holds-rates-11/', 1]), null, null, null, 'generic'], ['di', 5]])}`);
     }
     if (url.startsWith('https://news.google.com/rss')) return new Response(GOOGLE_XML);
     return new Response('<?xml version="1.0"?><rss><channel></channel></rss>');
@@ -84,21 +86,23 @@ test('The robot drops shopping deals, zoo stories and content-farm sites, fixes 
   const byTitle = (needle) => stories.find((story) => story.t.includes(needle));
 
   assert.ok(byTitle('Arch'), `the US story is kept: ${titles.join(' | ')}`);
-  assert.ok(byTitle('Sensex'), 'the India story is kept');
+  assert.ok(byTitle('Fed Holds'), 'the US markets story is kept');
+  assert.equal(byTitle('Buy This AI Stock'), undefined, 'stock-promotion headline removed');
+  assert.equal(byTitle('Fresh Pics'), undefined, 'a story from an open blogging platform is removed');
   assert.equal(byTitle('Laptop Deals'), undefined, 'shopping deal removed');
   assert.equal(byTitle('Hippo'), undefined, 'zoo story removed');
   assert.equal(byTitle('Defence Procurement'), undefined, 'story from a content-farm site removed');
 
   const arch = byTitle('Arch');
   assert.equal(arch.t, 'Judge Blocks Construction of Donald Trump’s Massive Arch', 'one headline style, source name removed from the end');
-  assert.deepEqual(arch.g, ['US'], 'a US story is not marked India just because it came through the Indian edition');
-  assert.ok(!arch.k.includes('india'), 'and it gets no India label');
-  assert.equal(arch.u, 'https://timesofindia.indiatimes.com/world/us/trump-arch-blocked/articleshow/1.cms', 'direct link, read from the Google link itself');
+  assert.deepEqual(arch.g, ['US'], 'a US story is marked US');
+  assert.ok(!arch.k.includes('india'), 'the India interest no longer exists');
+  assert.equal(arch.u, 'https://washingtonpost.com/politics/2026/trump-arch-blocked/1', 'direct link, read from the Google link itself (stored without www and the trailing slash)');
   assert.ok(arch.gu.startsWith('https://news.google.com/'), 'the Google link is remembered');
 
-  const sensex = byTitle('Sensex');
-  assert.deepEqual(sensex.g, ['IN'], 'a story that is about India is marked India');
-  assert.equal(sensex.u, 'https://livemint.com/market/sensex-jumps-11.html', 'a newer-format link is looked up once and replaced (the robot always stores links without "www.", so one article = one link)');
+  const fed = byTitle('Fed Holds');
+  assert.deepEqual(fed.g, ['US'], 'a story that is about the US is marked US');
+  assert.equal(fed.u, 'https://reuters.com/markets/us/fed-holds-rates-11', 'a newer-format link is looked up once and replaced (the robot always stores links without "www.", so one article = one link)');
   assert.ok(run.lookups.some((url) => url.includes('batchexecute')));
   assert.ok(run.logs.some((line) => /direct links: looked up 1 found 1/.test(line)), run.logs.filter((l) => /direct links/.test(l)).join(' / '));
   assert.ok(stories.every((story) => !story.u.startsWith('https://news.google.com/')), 'no Google links are left on the page');

@@ -7,7 +7,7 @@ name: Nightly database backup
 
 on:
   schedule:
-    - cron: '40 20 * * *'      # 02:10 IST
+    - cron: '10 7 * * *'       # 07:10 UTC = about 2-3 AM US Eastern, a quiet hour for a US audience
   workflow_dispatch:
 
 jobs:

@@ -7,7 +7,7 @@ import { mapPaypal, paypalSubscriptionId, verifyPaypalWebhook, paypalConfigured 
 const USER = { id: 'aaaaaaaa-0000-0000-0000-000000000001', email: 'ria@example.com' };
 const base = {
   SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service',
-  RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_PLAN_LITE_MONTHLY: 'plan_lite_m', RAZORPAY_PLAN_LITE_MONTHLY_USD: 'plan_lite_usd_m',
+  RAZORPAY_ENABLED: 'true', RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret', RAZORPAY_PLAN_LITE_MONTHLY: 'plan_lite_m', RAZORPAY_PLAN_LITE_MONTHLY_USD: 'plan_lite_usd_m',
   API_RATE_LIMITS: { idFromName: (n) => n, get: () => ({ fetch: async () => Response.json({ allowed: true }) }) },
 };
 const env = { ...base, PAYPAL_CLIENT_ID: 'AaClient', PAYPAL_CLIENT_SECRET: 'secret', PAYPAL_WEBHOOK_ID: 'WH-ID-1', PAYPAL_PLAN_LITE_MONTHLY: 'P-LITE-USD' };

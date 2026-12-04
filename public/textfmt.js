@@ -10,11 +10,12 @@ export const plural = (n, one, many = one + 's') => `${n} ${Number(n) === 1 ? on
 // ("up", "off" and "out" are left out on purpose: in "Sells Out" and "Picks Up" they are part of the verb and keep their capital.)
 const SMALL = new Set('a an the and but or nor for so yet as at by in of on to vs via per'.split(' '));
 // Short all-caps words that really are acronyms, so an ALL-CAPS headline keeps them as they are.
-const ACRONYMS = new Set(('AI IT US UK EU UN UAE USA RBI SEBI IPO IPOS GDP GST UPI CEO CFO CTO COO EV EVS ETF ETFS NSE BSE NATO IMF OPEC ECB FBI CIA FDA SEC FED ' +
-  'ISRO NASA IPL BCCI ICC FIFA NBA NFL F1 TCS HDFC SBI LIC ONGC NHAI FII DII SIP KYC SME SMES MSME MSMES AGM Q1 Q2 Q3 Q4 FY OTT D2C B2B B2C SAAS API ' +
-  'ML LLM LLMS GPU CPU 5G 4G 3D VC PE NFT DAO USD INR EUR GBP PM CM MP MLA DGP CBI ED NIA NCLT CCI IRDAI TRAI DPDP').split(' '));
+const ACRONYMS = new Set(('AI IT US UK EU UN UAE USA IPO IPOS GDP CEO CFO CTO COO EV EVS ETF ETFS NATO IMF OPEC ECB FBI CIA FDA SEC FED NASA FIFA NBA NFL MLB NHL NCAA F1 ' +
+  'FTC DOJ CISA FAA FCC IRS EPA DHS DOD CPI PPI FOMC SBA KYC SME SMES LLC ESG VC VCS SAAS API APIS GPU GPUS LLM LLMS ' +
+  'NYC LA DC SF HBO CNN BBC NPR PBS NYSE AMD IBM HP GM GE UPS UFC WWE ' +
+  'AGM Q1 Q2 Q3 Q4 FY OTT D2C B2B B2C ML CPU 5G 4G 3D PE NFT DAO USD EUR GBP PM').split(' '));
 const MIXED = /[a-z][A-Z]/;            // iPhone, OpenAI, YouTube, PhonePe: leave exactly as written
-const HAS_DIGIT_OR_SYMBOL = /[0-9@#$€£₹%&+=<>]/;
+const HAS_DIGIT_OR_SYMBOL = /[0-9@#$€£%&+=<>]/;
 
 const cap = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w);
 
@@ -29,7 +30,7 @@ function fixWord(core, { first, afterBreak, shouting }) {
   if (!core) return core;
   if (/^([A-Za-z]\.){2,}$/.test(core)) return core.toUpperCase();                    // U.S., U.K.
   if (/^[a-z0-9-]+\.(com|in|org|net|io|ai|co|app|dev)$/.test(core)) return core;      // x.com, yourstory.com
-  if (HAS_DIGIT_OR_SYMBOL.test(core)) return core;                                    // Q3, $5bn, ₹500, H-1B, 5G
+  if (HAS_DIGIT_OR_SYMBOL.test(core)) return core;                                    // Q3, $5bn, £20, H-1B, 5G
   if (core.includes('-') && !/^-|-$/.test(core)) {                                    // cost-cutting -> Cost-Cutting, US-China stays
     return core.split('-').map((part, i) => fixWord(part, { first: first && i === 0, afterBreak: afterBreak && i === 0, shouting })).join('-');
   }
@@ -40,7 +41,7 @@ function fixWord(core, { first, afterBreak, shouting }) {
     core = core.toLowerCase();
   } else {
     if (MIXED.test(core)) return core;
-    if (core === core.toUpperCase() && core.length > 1) return core;                  // AI, NASA, UPI written in capitals
+    if (core === core.toUpperCase() && core.length > 1) return core;                  // AI, NASA, FBI written in capitals
   }
   const lower = core.toLowerCase();
   if (!first && !afterBreak && SMALL.has(lower)) return lower;
@@ -72,7 +73,7 @@ const looseName = (s) => String(s || '').toLowerCase().replace(/^the\s+/, '').re
 // Tidy quotes and dashes the same way everywhere.
 function typography(text) {
   let s = text.replace(/\s*(\.{3}|…)\s*/g, '… ').replace(/\s+([,.;:!?])/g, '$1');
-  s = s.replace(/(\w)'(\w)/g, '$1’$2');                                 // India's -> India’s
+  s = s.replace(/(\w)'(\w)/g, '$1’$2');                                 // the Fed's -> the Fed’s
   s = s.replace(/(^|[\s(\[“—–-])"/g, '$1“').replace(/"/g, '”');
   s = s.replace(/(^|[\s(\[“—–-])'/g, '$1‘').replace(/'/g, '’');
   s = s.replace(/\s+(-{1,2}|–|—)\s+/g, ' — ');                          // spaced hyphen or dash -> one em dash

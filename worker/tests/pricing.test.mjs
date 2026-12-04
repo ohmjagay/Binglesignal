@@ -7,7 +7,7 @@ import { buildInrQuote, gstPercent, usdInrRate, getInrQuote, inrUnit, USD_PRICE,
 const env = {
   SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service',
   INR_UNIT_RUPEES: '5',   // the tests in this file were written for the older five-rupee mode; the exact-rupee mode has its own tests
-  RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret',
+  RAZORPAY_ENABLED: 'true', RAZORPAY_KEY_ID: 'rzp_test_1', RAZORPAY_KEY_SECRET: 'secret',
   RAZORPAY_PLAN_LITE_MONTHLY: 'plan_inr_unit', RAZORPAY_PLAN_LITE_MONTHLY_USD: 'plan_usd_5',
   API_RATE_LIMITS: { idFromName: (name) => name, get: () => ({ fetch: async () => Response.json({ allowed: true }) }) },
 };
