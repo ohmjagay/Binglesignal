@@ -1,5 +1,6 @@
 // Featured 15 Minutes: a finite, time-budgeted briefing. The server (worker/src/ranking.js) decides WHAT is in it and how long each item takes;
 // this file only draws it. Everything dynamic is escaped, only https links are used, and no third-party script or font is loaded.
+import { STATE_LIST, STATE_NAME, resolveCity, titleCase } from './geo.js';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (value) => (/^https:\/\//i.test(String(value || '')) ? esc(value) : '#');
 export const clock = (seconds) => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -8,22 +9,21 @@ export const ROLES = [['ceo_founder', 'Founder or CEO'], ['engineer', 'Engineer'
   ['policy_gov', 'Policy or government'], ['legal', 'Legal'], ['healthcare', 'Healthcare'], ['marketing_brand', 'Marketing or brand'], ['consultant', 'Consultant'], ['other', 'Other']];
 export const DECISION_LIST = [['compliance', 'Compliance & security'], ['vendors', 'Vendor choices'], ['fundraising', 'Fundraising'], ['hiring', 'Hiring'],
   ['roadmap', 'Product roadmap'], ['markets', 'Markets & portfolio'], ['policy', 'Policy & regulation']];
-export const STATES = 'AL:Alabama,AK:Alaska,AZ:Arizona,AR:Arkansas,CA:California,CO:Colorado,CT:Connecticut,DE:Delaware,DC:District of Columbia,FL:Florida,GA:Georgia,HI:Hawaii,ID:Idaho,IL:Illinois,IN:Indiana,IA:Iowa,KS:Kansas,KY:Kentucky,LA:Louisiana,ME:Maine,MD:Maryland,MA:Massachusetts,MI:Michigan,MN:Minnesota,MS:Mississippi,MO:Missouri,MT:Montana,NE:Nebraska,NV:Nevada,NH:New Hampshire,NJ:New Jersey,NM:New Mexico,NY:New York,NC:North Carolina,ND:North Dakota,OH:Ohio,OK:Oklahoma,OR:Oregon,PA:Pennsylvania,RI:Rhode Island,SC:South Carolina,SD:South Dakota,TN:Tennessee,TX:Texas,UT:Utah,VT:Vermont,VA:Virginia,WA:Washington,WV:West Virginia,WI:Wisconsin,WY:Wyoming'
-  .split(',').map((pair) => pair.split(':'));
+export const STATES = STATE_LIST;
 const KINDS = { watchlist: 'On your watchlist', local: 'Near you', breaking: 'Breaking', official: 'Official source', top: 'Lead story', context: 'Context' };
 
 // ---------- pure drawing functions (unit-tested) ----------
 export function setupHTML(profile = {}, { skippable = false } = {}) {
   const has = (list, id) => (Array.isArray(list) ? list : []).includes(id);
   const options = (list, current) => list.map(([id, label]) => `<option value="${esc(id)}"${id === current ? ' selected' : ''}>${esc(label)}</option>`).join('');
-  const chip = (name, id, label, on, type = 'checkbox') => `<label class="chip pick${on ? ' on' : ''}"><input type="${type}" name="${name}" value="${esc(id)}"${on ? ' checked' : ''}> ${esc(label)}</label>`;
+  const chip = (name, id, label, on, type = 'checkbox') => `<label class="chip pick"><input type="${type}" name="${name}" value="${esc(id)}"${on ? ' checked' : ''}> ${esc(label)}</label>`;
   return `<section class="card b15-setup" aria-labelledby="b15-sh"><div class="eyebrow">Featured 15 minutes · about 60 seconds</div>
 <h1 class="serif" id="b15-sh">Tell us how you spend your 15 minutes</h1>
 <p class="mu">Every answer changes what we pick and how we explain it. You can change any of it later.</p>
 <div class="b15-grid">
 <label class="b15-f"><span class="lab">Your role</span><small>Sets what “why it matters” means for you.</small><select id="b15-role">${options(ROLES, profile.role || 'ceo_founder')}</select></label>
 <label class="b15-f"><span class="lab">Where you work</span><small>Connects news to your market, not just your topics.</small><input id="b15-sector" type="text" maxlength="80" value="${esc(profile.sector || profile.industry || '')}" placeholder="For example: B2B software, 20 people" autocomplete="organization"></label>
-<label class="b15-f"><span class="lab">Your city</span><small>Local news and rules rank higher when they touch you.</small><input id="b15-city" type="text" maxlength="60" value="${esc(profile.city || '')}" placeholder="For example: Austin" autocomplete="address-level2"></label>
+<label class="b15-f"><span class="lab">Your city</span><small>Optional. Local news and rules rank higher when they touch you. Spelling and capitals do not matter.</small><input id="b15-city" type="text" maxlength="60" value="${esc(profile.city || '')}" placeholder="For example: Austin (optional)" autocomplete="address-level2" autocapitalize="words" spellcheck="false"><span class="b15-hint" id="b15-cityhint" role="status" aria-live="polite"></span></label>
 <label class="b15-f"><span class="lab">Your state</span><small>United States only for now.</small><select id="b15-state"><option value="">Choose a state</option>${options(STATES, profile.state || '')}</select></label>
 </div>
 <fieldset class="b15-f"><legend class="lab">Decisions you make</legend><small>Our strongest signal: we rank by what could change a decision.</small><div class="chips">${DECISION_LIST.map(([id, label]) => chip('decisions', id, label, has(profile.decisions, id))).join('')}</div></fieldset>
@@ -97,7 +97,13 @@ const storeKey = (minutes) => `bs.brief.${new Date().toISOString().slice(0, 10)}
 const load = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v && Array.isArray(v.done) ? v : { done: [], skipped: [] }; } catch { return { done: [], skipped: [] }; } };
 const save = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: progress simply is not remembered */ } };
 
+// What the server accepts for a time of day: HH:MM in 15-minute steps. The database hands it back as HH:MM:SS.
+export const cleanTime = (value) => { const m = String(value || '').match(/^(\d{1,2}):(\d{2})/); if (!m || +m[1] > 23) return '07:00'; return `${String(+m[1]).padStart(2, '0')}:${['00', '15', '30', '45'][Math.min(3, Math.round(+m[2] / 15))] || '00'}`.replace(/^(\d\d):(00)$/, '$1:$2'); };
+const strings = (list, max, len, rx) => (Array.isArray(list) ? list : []).filter((v) => typeof v === 'string' && v.length <= len && (!rx || rx.test(v))).slice(0, max);
+const friendly = (message) => (/invalid briefing profile|invalid/i.test(message) ? 'We could not save these settings. Please check each answer and try again.' : message);
+
 export async function renderBrief(root, { name = '' } = {}) {
+  let accepted = '';   // a city the reader chose to keep exactly as typed
   let minutes = 15, group = false, tuning = false, skipSetup = false, brief = null, profile = null, open;
   const dateLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const mem = () => load(storeKey(minutes));
@@ -122,6 +128,32 @@ export async function renderBrief(root, { name = '' } = {}) {
     }
   };
   const feedback = (id, signal) => call('/api/feedback', { method: 'POST', body: JSON.stringify({ story_id: id, signal }) }).catch(() => {});
+  // Checks the city against the chosen state, fixes small mistakes, and explains anything it cannot fix. Returns { block, city }.
+  const checkCity = (forSave) => {
+    const input = root.querySelector('#b15-city'), stateEl = root.querySelector('#b15-state'), hint = root.querySelector('#b15-cityhint');
+    if (!input || !stateEl || !hint) return { block: false, city: '' };
+    const show = (html) => { hint.innerHTML = html; };
+    const buttons = (list) => list.map((x) => `<button class="link" type="button" data-b15="city-use" data-city="${esc(x.city)}" data-state="${esc(x.state)}">${esc(x.city)}, ${esc(x.state)}</button>`).join(' · ');
+    const r = resolveCity(input.value, stateEl.value);
+    if (r.status === 'empty') { show(''); return { block: false, city: '' }; }
+    if (r.status === 'exact' || r.status === 'fixed') {
+      input.value = r.city; if (r.state && r.state !== stateEl.value) stateEl.value = r.state;
+      show(r.status === 'fixed' ? `Using <b>${esc(r.city)}, ${esc(r.state)}</b> (you typed “${esc(r.typed)}”). <button class="link" type="button" data-b15="city-clear">Not your city? Leave it empty</button>` : `${esc(r.city)}, ${esc(r.state)} ✓`);
+      return { block: false, city: r.city };
+    }
+    const typed = titleCase(r.typed || input.value);
+    if (accepted === `${typed}|${stateEl.value}`) { show(`Using “${esc(typed)}” as typed.`); return { block: false, city: typed }; }
+    if (r.status === 'other_state') show(`${esc(r.city)} is in ${esc(STATE_NAME[r.state])}, not ${esc(STATE_NAME[r.chosen] || 'the state you chose')}. <button class="link" type="button" data-b15="city-use" data-city="${esc(r.city)}" data-state="${esc(r.state)}">Use ${esc(r.city)}, ${esc(r.state)}</button> · <button class="link" type="button" data-b15="city-keep">Keep “${esc(typed)}” in ${esc(STATE_NAME[r.chosen] || 'this state')}</button> · <button class="link" type="button" data-b15="city-clear">Leave city empty</button>`);
+    else if (r.status === 'ambiguous') show(`Which one? ${buttons(r.suggestions)} · <button class="link" type="button" data-b15="city-clear">Leave city empty</button>`);
+    else show(`We could not find “${esc(typed)}”${stateEl.value ? ` in ${esc(STATE_NAME[stateEl.value])}` : ''}. Check the spelling${r.suggestions?.length ? `. Did you mean ${buttons(r.suggestions)}?` : '.'} <button class="link" type="button" data-b15="city-keep">Use it anyway</button> · <button class="link" type="button" data-b15="city-clear">Leave city empty</button>`);
+    return { block: forSave, city: '' };
+  };
+  const syncChips = () => root.querySelectorAll('label.chip.pick').forEach((label) => { const box = label.querySelector('input'); label.classList.toggle('on', !!box?.checked); });
+  root.addEventListener?.('change', (event) => {
+    const id = event.target?.id;
+    if (id === 'b15-city' || id === 'b15-state') checkCity(false);
+    else syncChips();
+  });
   root.onclick = async (event) => {
     const el = event.target.closest('[data-b15]'); if (!el) return;
     const act = el.dataset.b15, id = el.dataset.id;
@@ -140,29 +172,36 @@ export async function renderBrief(root, { name = '' } = {}) {
       else if (act === 'order') { group = el.dataset.g === '1'; draw(); }
       else if (act === 'tune') { tuning = true; draw(); }
       else if (act === 'later') { skipSetup = true; draw(); }
+      else if (act === 'city-use') { root.querySelector('#b15-city').value = el.dataset.city; root.querySelector('#b15-state').value = el.dataset.state; checkCity(false); }
+      else if (act === 'city-keep') { const st = root.querySelector('#b15-state').value; accepted = `${titleCase(root.querySelector('#b15-city').value)}|${st}`; checkCity(false); }
+      else if (act === 'city-clear') { root.querySelector('#b15-city').value = ''; checkCity(false); }
     } catch (error) { root.insertAdjacentHTML?.('afterbegin', `<p class="err" role="alert">${esc(error.message)}</p>`); }
   };
   root.addEventListener?.('click', async (event) => {
     if (event.target.id !== 'b15-save') return;
     const $ = (sel) => root.querySelector(sel), err = $('#b15-err');
-    const state = $('#b15-state').value, city = $('#b15-city').value.trim();
+    err.hidden = true;
+    let state = $('#b15-state').value, city = '';
+    const cityResult = checkCity(true);
+    if (cityResult.block) return;
+    city = cityResult.city; state = $('#b15-state').value || state;
+    if (!state) { err.textContent = 'Please choose your state so local news can rank for you.'; err.hidden = false; return; }
     const decisions = [...root.querySelectorAll('input[name="decisions"]:checked')].map((x) => x.value);
     const cadence = [...root.querySelectorAll('input[name="cadence"]:checked')].map((x) => x.value);
     const depth = root.querySelector('input[name="depth"]:checked')?.value || 'balanced';
-    if (!state) { err.textContent = 'Please choose your state so local news can rank for you.'; err.hidden = false; return; }
     if (!cadence.length) { err.textContent = 'Choose at least one time of day.'; err.hidden = false; return; }
     event.target.disabled = true;
     try {
       const current = (await call('/api/profile')).profile;
       const sector = $('#b15-sector').value.trim();
       await call('/api/profile', { method: 'PUT', body: JSON.stringify({
-        role: $('#b15-role').value, industry: sector || current.industry || '', region: 'US', timezone: current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
-        delivery_time: current.delivery_time || '07:00', delivery_channel: current.delivery_channel || 'app', brief_length: current.brief_length || 10,
-        interests: current.interests || [], blocked_topics: current.blocked_topics || [], muted_sources: current.muted_sources || [],
-        city, state, sector, decisions, depth, cadence, never_show: current.never_show || [],
+        role: $('#b15-role').value, industry: (sector || current.industry || '').slice(0, 80), region: 'US', timezone: current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
+        delivery_time: cleanTime(current.delivery_time), delivery_channel: ['app', 'email', 'telegram'].includes(current.delivery_channel) ? current.delivery_channel : 'app', brief_length: [5, 10, 15].includes(current.brief_length) ? current.brief_length : 10,
+        interests: strings(current.interests, 20, 40, /^[a-z0-9_-]+$/), blocked_topics: strings(current.blocked_topics, 30, 80), muted_sources: strings(current.muted_sources, 50, 120),
+        city, state, sector: sector.slice(0, 80), decisions, depth, cadence, never_show: strings(current.never_show, 30, 40, /^[a-z0-9_-]+$/),
       }) });
       tuning = false; await fetchBrief();
-    } catch (error) { err.textContent = error.message; err.hidden = false; event.target.disabled = false; }
+    } catch (error) { err.textContent = friendly(error.message); err.hidden = false; event.target.disabled = false; }
   });
   try { await fetchBrief(); } catch (error) { root.innerHTML = `<div class="card end" role="alert">${esc(error.message)}</div>`; }
 }

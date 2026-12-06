@@ -300,3 +300,9 @@ h2,h3{font-weight:580;letter-spacing:-.012em;line-height:1.2}
 .chip.pick input{position:absolute;opacity:0;pointer-events:none}.chip.pick{position:relative}.chip.pick:focus-within{outline:2px solid var(--gd);outline-offset:2px}
 @media(max-width:900px){.b15-layout{grid-template-columns:1fr}.b15-rail{position:static;order:-1}.b15-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.b15-item{padding-left:34px}.b15-item::before{left:9px}.b15-dot{display:none}.b15-thread{margin-left:-34px}}
+
+/* chips in the setup form show their own state (selected = gold), with or without the helper script */
+.chip.pick:has(input:checked),.chip.pick.on{background:var(--chipon);border-color:var(--gd);color:var(--gdt)}
+.chip.pick:has(input:checked)::before{content:"✓";font-weight:700}
+.b15-hint{display:block;min-height:20px;margin-top:6px;font-size:13.5px;color:var(--mu)}
+.b15-hint .link{display:inline;min-height:0;padding:0;font-size:inherit;text-decoration:underline;background:none;border:0;color:var(--gdt);cursor:pointer}

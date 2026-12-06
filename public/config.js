@@ -14,10 +14,11 @@ window.BS={
     tagline:"The signal from today's news, summarised for you, with videos picked for how you watch.",
     // One line per bullet. These are what a subscriber gets.
     features:[
-      'No advertising and no sponsored stories: the briefing is ad-free and your data is never sold or shared',
-      'A finite daily briefing, refreshed several times a day around your interests and region',
-      'READ: a clear summary of every story plus a "why it matters" line, with the original source one click away',
+      'No ads* and no sponsored stories: the briefing is ad-free',
+      'A finite daily briefing, hourly refresh around your interests and preferences',
+      'READ: a clear AI summary of every story plus a "why it matters" line, with the original source one click away',
       'WATCH: video picks with a short note on what each one covers, ranked by what you actually watch',
+      'Featured 15-minutes - wrap up your day with executive briefing',
       'A feed that learns what you need to know, and shows you more of it and less of what you don’t',
       'Stories are picked and summarised with AI, and every item links to its original source',
     ],
@@ -43,6 +44,7 @@ window.BS={
       ['One full story summary every day: what happened and why it matters',1,1],
       ['READ: up to {readCap} stories ranked for you, every one summarised',0,1],
       ['WATCH: up to {watchCap} video picks with a note on what each covers',0,1],
+      ['Featured 15-minutes to wrap up your office day with executive briefing',0,1]
       ['A feed that learns from what you like, save and skip',0,1],
       ['Your interests and region kept on every device you sign in on',0,1],
     ],

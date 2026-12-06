@@ -16,7 +16,7 @@ test('BingleSignal is a United States product: no customer-facing page, script o
   for (const file of files) {
     const text = await read(`public/${file}`);
     // The Terms still name the governing law until a lawyer and a US entity decide it: reported in docs/US_LAUNCH.md, not hidden here.
-    const scrubbed = file === 'terms.html' ? text.replace(/governed by the laws of India[^<]*/i, '') : text;
+    const scrubbed = (file === 'terms.html' ? text.replace(/governed by the laws of India[^<]*/i, '') : text).replace(/Indian Trail/g, '');   // a real North Carolina town in geo.js
     if (INDIA.test(scrubbed)) offenders.push(`${file}: ${scrubbed.match(INDIA)[0]}`);
   }
   assert.deepEqual(offenders, []);

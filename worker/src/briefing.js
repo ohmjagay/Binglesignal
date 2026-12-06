@@ -289,7 +289,7 @@ export async function handleBriefingRequest(req, env) {
     let body;
     try { body = await req.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
     const roles = new Set([...Object.keys(ROLE_TEMPLATES), ...Object.keys(ROLE_ALIASES)]);
-    const time = String(body?.delivery_time || '');
+    const time = String(body?.delivery_time || '').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1');   // the database returns 07:00:00; the rule wants 07:00
     const interests = body?.interests;
     const blockedTopics = body?.blocked_topics;
     const mutedSources = body?.muted_sources;
@@ -307,7 +307,7 @@ export async function handleBriefingRequest(req, env) {
     }
     // Featured 15 Minutes fields are optional here (the older profile form does not send them); when present they are strictly validated.
     const extra = {};
-    if (body.city !== undefined) { if (typeof body.city !== 'string' || body.city.length > 60) return json({ error: 'invalid city' }, 400); extra.city = body.city.trim(); }
+    if (body.city !== undefined) { const city = typeof body.city === 'string' ? body.city.trim().replace(/\s+/g, ' ') : null; if (city === null || city.length > 60 || (city && !/^[\p{L}\p{M}][\p{L}\p{M}.'’ -]*$/u.test(city))) return json({ error: 'invalid city' }, 400); extra.city = city; }
     if (body.state !== undefined) { const st = body.state === '' ? '' : normalState(body.state); if (body.state !== '' && !US_STATE_VALUES.has(st)) return json({ error: 'invalid state' }, 400); extra.state = st; }
     if (body.sector !== undefined) { if (typeof body.sector !== 'string' || body.sector.length > 80) return json({ error: 'invalid sector' }, 400); extra.sector = body.sector.trim(); }
     if (body.decisions !== undefined) { if (!Array.isArray(body.decisions) || body.decisions.length > 7 || body.decisions.some((d) => !DECISIONS[d])) return json({ error: 'invalid decisions' }, 400); extra.decisions = [...new Set(body.decisions)]; }

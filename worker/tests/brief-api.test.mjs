@@ -138,3 +138,19 @@ test('Finishing a brief records one event and stamps the profile; bad input is r
     assert.equal((await worker.fetch(req('/api/brief/event', { method: 'POST', body: JSON.stringify(bad) }), env)).status, 400);
   }
 });
+
+test('Profile save accepts the time as 07:00:00 (what the database returns), stores 07:00, and tidies or rejects a city', async (context) => {
+  const calls = [];
+  installFetch(context, standardResponder(calls, { '/rest/v1/user_profile_v2': () => json([baseProfile]) }));
+  const base = { role: 'ceo_founder', industry: 'B2B SaaS', region: 'US', timezone: 'America/New_York', delivery_time: '07:00:00', delivery_channel: 'app', brief_length: 10, interests: ['ai'], blocked_topics: [], muted_sources: [] };
+  const stored = () => calls.filter(({ init }) => init.method === 'POST' && init.body && JSON.parse(init.body).user_id === userId).at(-1).body;
+  assert.equal((await worker.fetch(put('/api/profile', { ...base, city: "  O'Fallon  " }), env)).status, 200);
+  assert.equal(stored().delivery_time, '07:00');
+  assert.equal(stored().city, "O'Fallon");
+  assert.equal((await worker.fetch(put('/api/profile', { ...base, city: 'San   Francisco' }), env)).status, 200);
+  assert.equal(stored().city, 'San Francisco');
+  assert.equal((await worker.fetch(put('/api/profile', { ...base, city: '' }), env)).status, 200);
+  assert.equal(stored().city, '');
+  for (const bad of ['<script>alert(1)</script>', 'Austin; DROP TABLE', '12345', 'x'.repeat(61)]) assert.equal((await worker.fetch(put('/api/profile', { ...base, city: bad }), env)).status, 400, bad);
+  assert.equal((await worker.fetch(put('/api/profile', { ...base, delivery_time: '07:07:00' }), env)).status, 400, 'odd minutes are still refused');
+});
