@@ -43,7 +43,7 @@ function page(t, { setupComplete = true, profile: stored = profile, putError = '
 test('The brief loads, opens the first item, and a click on a headline opens another', async (t) => {
   const p = page(t);
   await renderBrief(p.root, { name: 'Ada' });
-  assert.match(p.root.innerHTML, /Ada, your 15 minutes/);
+  assert.match(p.root.innerHTML, /Ada, your <span>15 minutes<\/span>/);
   assert.equal((p.root.innerHTML.match(/aria-expanded="true"/g) || []).length, 1);
   const second = clusters[1].story_id;
   await p.click({ b15: 'toggle', id: second });
@@ -88,7 +88,7 @@ test('Switching to 5 minutes fetches a shorter brief; the theme view groups by t
   await p.click({ b15: 'minutes', m: '5' });
   await p.settle();
   assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=5'));
-  assert.match(p.root.innerHTML, /Your 5 minutes/);
+  assert.match(p.root.innerHTML, /Your <span>5 minutes<\/span>/);
   await p.click({ b15: 'order', g: '1' });
   assert.match(p.root.innerHTML, /b15-thread/);
 });

@@ -24,6 +24,8 @@ const authed = () => !!window.BSAuth?.has?.();
 const fd = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const dayWord = (n) => `${n} day${n === 1 ? '' : 's'}`;
 // The one sentence about the trial, used on the Account and Manage screens.
+const canCancel = (a) => a?.status === 'active' || a?.status === 'past_due' || !!(a?.status === 'trialing' && a.trial_subscribed);
+const CANCEL_BTN = '<button class="btn" id="cx">Cancel subscription</button>';
 const trialLine = (a) => a.trial_subscribed
   ? `You have subscribed. Your free trial runs until <b>${fd(a.trial_ends_at)}</b> (${dayWord(a.days_left)} left) and your first payment is taken then.`
   : `Trial ends on <b>${fd(a.trial_ends_at)}</b> (${dayWord(a.days_left)} left). Subscribe before then and the ${a.days_left === 1 ? 'day' : 'days'} you have left ${a.days_left === 1 ? 'is' : 'are'} added to your plan: your first payment is taken on <b>${fd(a.trial_ends_at)}</b>.`;
@@ -193,9 +195,10 @@ async function account() {
     const line = a.status === 'trialing' ? trialLine(a)
       : a.status === 'active' ? `Briefing plan.${a.current_period_end ? ' Renews on <b>' + fd(a.current_period_end) + '</b>.' : ''}`
       : a.status === 'canceled' ? `Access until <b>${fd(a.current_period_end)}</b>.` : '';
-    body = `<p><b>${label[a.status] || esc(a.status)}</b></p><p class="mu">${line}</p><p>${a.status === 'active' || a.trial_subscribed ? '' : '<a class="btn" href="/pricing">Subscribe</a>'} ${a.status === 'active' ? '<button class="btn" id="cx">Cancel subscription</button>' : ''}</p><p id="pxmsg" class="mu" role="status"></p>`;
+    body = `<p><b>${label[a.status] || esc(a.status)}</b></p><p class="mu">${line}</p><p>${canCancel(a) ? '' : '<a class="btn" href="/pricing">Subscribe</a>'} ${canCancel(a) ? CANCEL_BTN : ''}</p><p id="pxmsg" class="mu" role="status"></p>`;
   }
-  frame(`<section class="pxh"><h1 class="serif">Your account</h1><p class="tag">${esc(window.BSAuth.user()?.email || '')}</p></section><div class="card">${body}</div><section class="card"><h2 class="serif">Time saved</h2><p id="time-saved" class="mu">${timeSavedHTML()}</p><p class="mu fine">How it is measured: the stories you read × ${ART_MIN} minutes (about how long an original article takes) minus the time you actually spent on their summaries.</p></section><section class="card"><h2 class="serif">Manage account</h2><p class="mu">See the stories you liked, saved or marked not interested, and your subscription plan.</p><p><a class="btn fill" href="#/manage">Manage account</a> <button class="btn" data-so>Sign out</button></p></section><section class="card"><h2 class="serif">Privacy</h2><p class="mu">Delete your connected mailboxes, summaries, email reports, and encryption keys. This cannot be undone.</p><button class="btn" id="delete-email-data">Delete email data</button><p id="privacy-msg" class="mu" role="status"></p></section><p class="mu fine">Invoices, data export or deletion: <a href="mailto:${esc(BS.email || '')}">${esc(BS.email || 'contact us')}</a>${BS.portalUrl ? ` · <a href="${esc(BS.portalUrl)}" target="_blank" rel="noopener noreferrer">Manage billing</a>` : ''}</p>`);
+  frame(`<section class="pxh"><h1 class="serif">Your account</h1><p class="tag">${esc(window.BSAuth.user()?.email || '')}</p></section><div class="card">${body}</div><section class="card"><h2 class="serif">Time saved</h2><p id="time-saved" class="mu">${timeSavedHTML()}</p><p class="mu fine">How it is measured: the stories you read × ${ART_MIN} minutes (about how long an original article takes) minus the time you actually spent on their summaries.</p></section><section class="card"><h2 class="serif">Billing history</h2><div id="bill-list" class="mu">Loading…</div></section><section class="card"><h2 class="serif">Manage account</h2><p class="mu">See the stories you liked, saved or marked not interested, and your subscription plan.</p><p><a class="btn fill" href="#/manage">Manage account</a> <button class="btn" data-so>Sign out</button></p></section><section class="card"><h2 class="serif">Privacy</h2><p class="mu">Delete your connected mailboxes, summaries, email reports, and encryption keys. This cannot be undone.</p><button class="btn" id="delete-email-data">Delete email data</button><p id="privacy-msg" class="mu" role="status"></p></section><section class="card"><h2 class="serif">Delete my account</h2><p class="mu">Permanently deletes your account, preferences and history. If you are subscribed, billing is stopped first. This cannot be undone.</p><p><button class="btn" id="del">Delete my account</button></p><p id="delmsg" class="mu" role="status"></p></section><p class="mu fine">Receipts are in Billing history above. Data export or any question: <a href="mailto:${esc(BS.email || '')}">${esc(BS.email || 'contact us')}</a>${BS.portalUrl ? ` · <a href="${esc(BS.portalUrl)}" target="_blank" rel="noopener noreferrer">Manage billing</a>` : ''}</p>`);
+  loadBilling();
 }
 
 // ---------- time saved: measured, not guessed ----------
@@ -221,7 +224,7 @@ function planHTML(a) {
   const line = a.status === 'trialing' ? trialLine(a)
     : a.status === 'active' ? `Briefing plan, $${USD} a month.${a.current_period_end ? ' Renews on <b>' + fd(a.current_period_end) + '</b>.' : ''}`
     : a.status === 'canceled' ? `Access until <b>${fd(a.current_period_end)}</b>.` : 'You are not subscribed yet.';
-  return `<p><b>${label[a.status] || esc(a.status)}</b></p><p class="mu">${line}</p><p>${a.status === 'active' ? '<button class="btn" id="cx">Cancel subscription</button>' : a.trial_subscribed ? '' : '<a class="btn fill" href="/pricing">Subscribe</a>'}</p><p id="pxmsg" class="mu" role="status"></p>`;
+  return `<p><b>${label[a.status] || esc(a.status)}</b></p><p class="mu">${line}</p><p>${canCancel(a) ? CANCEL_BTN : '<a class="btn fill" href="/pricing">Subscribe</a>'}</p><p id="pxmsg" class="mu" role="status"></p>`;
 }
 
 async function manage() {
@@ -330,15 +333,52 @@ async function deleteEmailData() {
   }
 }
 
+// ---------- billing history and receipts (needs supabase/017_launch_hardening.sql) ----------
+let PAYMENTS = [];
+const money = (cents, cur) => (cents == null ? '' : `${!cur || cur === 'USD' ? '$' : esc(cur) + ' '}${(cents / 100).toFixed(2)}`);
+async function loadBilling() {
+  const box = $('#bill-list'); if (!box) return;
+  try {
+    const t = await window.BSAuth.token();
+    const r = await fetch(`${SB}/rest/v1/payments?select=provider_payment_id,amount_cents,currency,status,paid_at,period_end,invoice_no&order=created_at.desc&limit=24`, { headers: { apikey: KEY, Authorization: 'Bearer ' + t } });
+    if (!r.ok) throw new Error(String(r.status));
+    PAYMENTS = await r.json();
+  } catch { if (box.parentElement) box.parentElement.hidden = true; return; }   // before the database upgrade there is nothing to show
+  box.innerHTML = PAYMENTS.length
+    ? `<ul class="bill">${PAYMENTS.map((p, i) => `<li><span>${fd(p.paid_at)}</span><b>${money(p.amount_cents, p.currency)}</b><span class="mu">${p.status === 'completed' ? 'Paid' : p.status === 'refunded' ? 'Refunded' : esc(p.status)}</span><button class="btn" data-rc="${i}">Receipt</button></li>`).join('')}</ul>`
+    : 'No payments yet. Your receipts will appear here after your first payment.';
+}
+function openReceipt(p) {
+  if (!p) return;
+  const w = window.open('', '_blank');
+  if (!w) { alert('Please allow pop-ups to open your receipt.'); return; }
+  const no = esc(String(p.invoice_no ?? ''));
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Receipt ${no}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:22px}table{width:100%;border-collapse:collapse;margin:20px 0}td{padding:8px 0;border-bottom:1px solid #ddd}td:last-child{text-align:right}small{color:#555}</style><h1>BingleSignal receipt</h1><p>Receipt no. <b>${no}</b><br>Billed to ${esc(window.BSAuth.user()?.email || '')}</p><table><tr><td>BingleSignal Briefing, monthly plan</td><td>${money(p.amount_cents, p.currency)}</td></tr><tr><td>Paid on</td><td>${fd(p.paid_at)}</td></tr>${p.period_end ? `<tr><td>Covers until</td><td>${fd(p.period_end)}</td></tr>` : ''}<tr><td>Status</td><td>${p.status === 'completed' ? 'Paid' : esc(p.status)}</td></tr><tr><td>PayPal transaction</td><td>${esc(p.provider_payment_id)}</td></tr></table><p><small>Charged by PayPal in US dollars. Keep this page for your records: print it or save it as a PDF from your browser.</small></p>`);
+  w.document.close();
+}
+async function deleteAccount() {
+  const typed = prompt('This permanently deletes your account and stops any billing. Type DELETE to confirm.');
+  if (typed !== 'DELETE') return;
+  const m = $('#delmsg'); if (m) m.textContent = 'Deleting…';
+  try {
+    const t = await window.BSAuth.token();
+    const r = await fetch('/api/account/delete', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'failed');
+    window.BSAuth.out();
+  } catch (e) { if (m) m.textContent = 'Could not delete: ' + e.message; }
+}
+
 async function cancel() {
-  if (!confirm('Cancel your subscription? You keep access until the end of the paid period.')) return;
+  const inTrial = ACC?.status === 'trialing';
+  if (!confirm(inTrial ? 'Cancel your subscription? You will not be charged, and you keep the free trial days you have left.' : 'Cancel your subscription? You keep access until the end of the paid period.')) return;
   const m = $('#pxmsg');
   try {
     const t = await window.BSAuth.token();
     const r = await fetch('/api/cancel', { method: 'POST', headers: { Authorization: 'Bearer ' + t } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'failed');
-    m.textContent = j.manual ? `To cancel, email ${BS.email || 'us'} from your account address and we will do it within 24 hours.` : 'Cancelled. You keep access until the end of the paid period.';
+    m.textContent = j.manual ? `To cancel, email ${BS.email || 'us'} from your account address and we will do it within 24 hours.` : (j.trial ? `Cancelled. You will not be charged, and your free trial continues until ${fd(j.ends_at)}.` : 'Cancelled. You keep access until the end of the paid period.');
     await loadAccess();
   } catch (e) { m.textContent = 'Could not cancel: ' + e.message + '. Please email us and we will do it for you.'; }
 }
@@ -373,10 +413,12 @@ function pageFailed(err) {
 const onAuth = () => { const p = loadAccess(); acc.ready = p; p.then(() => page()).catch(pageFailed); };
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest?.('[data-plan],[data-pay-paypal],[data-pay-back],#cx,#delete-email-data,#mfa-start,[data-so],[data-mt],[data-um],[data-personalize],[data-recheck]'); if (!t) return;
+  const t = e.target.closest?.('[data-plan],[data-pay-paypal],[data-pay-back],#cx,#del,[data-rc],#delete-email-data,#mfa-start,[data-so],[data-mt],[data-um],[data-personalize],[data-recheck]'); if (!t) return;
   if (t.dataset.payPaypal !== undefined) checkoutPaypal();
   else if (t.dataset.payBack !== undefined) { PAYSTEP = null; NOTICE = ''; pricing(); }
   else if (t.dataset.plan) startPay();
+  else if (t.id === 'del') deleteAccount();
+  else if (t.dataset.rc !== undefined) openReceipt(PAYMENTS[Number(t.dataset.rc)]);
   else if (t.id === 'delete-email-data') deleteEmailData();
   else if (t.id === 'mfa-start') startMfaEnrollment();
   else if (t.dataset.so !== undefined) window.BSAuth.out();

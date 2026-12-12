@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
+import { resetLocalLimits } from '../src/local-limit.js';
+beforeEach(() => resetLocalLimits());
 import worker from '../src/index.js';
 
 const userId = 'aaaaaaaa-0000-0000-0000-000000000009';

@@ -169,9 +169,12 @@ test('mapPaypal: trial approved, paid, failed, cancelled and refunded', () => {
   const failed = mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.PAYMENT.FAILED', resource: { id: 'I-1' } }, sub('ACTIVE', { last_payment: { time: 'x' } }));
   assert.equal(failed.patch.status, 'past_due');
   assert.equal(failed.type, 'payment.failed', 'starts the same reminder emails Razorpay failures start');
-  const cancelled = mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.CANCELLED', resource: { id: 'I-1' } }, sub('CANCELLED'));
+  const cancelled = mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.CANCELLED', resource: { id: 'I-1' } }, sub('CANCELLED', { last_payment: { time: 'x' } }));
   assert.equal(cancelled.patch.status, 'canceled');
   assert.equal(cancelled.patch.current_period_end, undefined, 'the paid-until date already stored is kept');
+  const beforeFirstPayment = mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.CANCELLED', resource: { id: 'I-1' } }, sub('CANCELLED'));
+  assert.equal(beforeFirstPayment.neverPaid, true, 'cancelled during the free trial: nothing was ever charged');
+  assert.equal(beforeFirstPayment.patch.status, undefined, 'so the trial days are kept, not cut off');
   assert.equal(mapPaypal({ event_type: 'PAYMENT.SALE.REFUNDED', resource: { billing_agreement_id: 'I-1' } }, sub('ACTIVE')).patch.status, 'expired');
   assert.equal(mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.ACTIVATED', resource: { id: 'I-1' } }, sub('APPROVAL_PENDING')), null);
   assert.equal(mapPaypal({ event_type: 'BILLING.SUBSCRIPTION.ACTIVATED', resource: { id: 'I-1' } }, { id: 'I-1', status: 'ACTIVE', custom_id: 'not-a-uuid' }), null);
@@ -220,4 +223,100 @@ test('Migration 015 lets the database store PayPal subscriptions', async () => {
   const sql = await readFile(new URL('../../supabase/015_paypal.sql', import.meta.url), 'utf8');
   assert.match(sql, /subscriptions_provider_check check \(provider in \('razorpay', 'global', 'manual', 'paypal'\)\)/);
   assert.match(sql, /payment_checkout_sessions_provider_check check \(provider in \('razorpay', 'global', 'paypal'\)\)/);
+});
+
+// ---------- cancelling during the free trial ----------
+const FUTURE = new Date(Date.now() + 4 * 86400000).toISOString();
+const cancelRoutes = (row, extra = {}) => ({
+  '/auth/v1/user': () => Response.json(USER),
+  'select=provider,provider_subscription_id,status,current_period_end,trial_ends_at': () => Response.json([row]),
+  '/v1/oauth2/token': token,
+  '/cancel': () => new Response(null, { status: 204 }),
+  ...extra,
+});
+
+test('Someone who subscribed during the free trial can cancel: PayPal stops, nothing is charged, the trial days stay', async () => {
+  const calls = fakeNetwork(cancelRoutes({ provider: 'paypal', provider_subscription_id: 'I-TRIAL', status: 'trialing', current_period_end: null, trial_ends_at: FUTURE }));
+  const res = await worker.fetch(post('/api/cancel', {}, headers), env);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, trial: true, ends_at: FUTURE });
+  assert.ok(calls.some((c) => c.url.includes('/v1/billing/subscriptions/I-TRIAL/cancel')), 'PayPal is told to stop billing');
+  const patch = calls.find((c) => c.init.method === 'PATCH' && c.url.includes('/rest/v1/subscriptions'));
+  assert.ok(patch.url.includes('status=eq.trialing'), 'only ever touches a trial that has not been paid');
+  assert.equal(patch.body.provider_subscription_id, null, 'the subscription is released so they can subscribe again');
+  assert.equal(patch.body.status, undefined, 'the status is untouched: the free trial keeps running');
+});
+
+test('A paying customer who cancels keeps access to the end of the paid period; a person with no subscription gets a clear 404', async () => {
+  const end = new Date(Date.now() + 20 * 86400000).toISOString();
+  const calls = fakeNetwork(cancelRoutes({ provider: 'paypal', provider_subscription_id: 'I-PAID', status: 'active', current_period_end: end, trial_ends_at: null }));
+  const res = await worker.fetch(post('/api/cancel', {}, headers), env);
+  assert.deepEqual(await res.json(), { ok: true, ends_at: end });
+  assert.equal(calls.find((c) => c.init.method === 'PATCH').body.cancel_at_period_end, true);
+  fakeNetwork(cancelRoutes({ provider: 'paypal', provider_subscription_id: null, status: 'trialing', current_period_end: null, trial_ends_at: FUTURE }));
+  assert.equal((await worker.fetch(post('/api/cancel', {}, headers), env)).status, 404, 'a plain trial has nothing to cancel');
+});
+
+test('A PayPal cancellation that arrives before the first payment releases the subscription and never cuts the trial short', async () => {
+  const sub = { id: 'I-SUB1', status: 'CANCELLED', custom_id: USER.id, billing_info: {} };
+  const calls = fakeNetwork(hookRoutes(sub));
+  const evt = { id: 'WH-9', event_type: 'BILLING.SUBSCRIPTION.CANCELLED', resource: { id: 'I-SUB1' } };
+  const res = await worker.fetch(post('/api/webhooks/paypal', JSON.stringify(evt), hookHeaders), env);
+  assert.equal(res.status, 200);
+  assert.equal(calls.some((c) => c.url.includes('/rpc/apply_payment_webhook')), false, 'the status is never set to cancelled');
+  const patch = calls.find((c) => c.init.method === 'PATCH');
+  assert.ok(patch.url.includes('status=eq.trialing') && patch.url.includes('provider_subscription_id=eq.I-SUB1'));
+  assert.equal(patch.body.provider_subscription_id, null);
+});
+
+// ---------- billing ledger + audit trail (supabase/017_launch_hardening.sql) ----------
+test('A payment webhook also writes the payments ledger and the audit trail, in US dollars and cents, using the real sale id', async () => {
+  const saleEvent = { id: 'WH-L1', event_type: 'PAYMENT.SALE.COMPLETED', resource: { billing_agreement_id: 'I-SUB1', id: 'SALE-77', amount: { total: '5.00', currency: 'USD' }, transaction_fee: { value: '0.52' } } };
+  const calls = fakeNetwork(hookRoutes(activeSub(), { '/rpc/record_payment': () => Response.json(true), '/rpc/log_subscription_event': () => new Response(null, { status: 204 }) }));
+  const res = await worker.fetch(post('/api/webhooks/paypal', JSON.stringify(saleEvent), hookHeaders), env);
+  assert.equal(res.status, 200);
+  const ledger = calls.find((c) => c.url.includes('/rpc/record_payment')).body;
+  assert.deepEqual({ ...ledger, p_period_end: typeof ledger.p_period_end }, {
+    p_user_id: USER.id, p_provider: 'paypal', p_payment_id: 'SALE-77', p_subscription_id: 'I-SUB1', p_amount_cents: 500, p_currency: 'USD',
+    p_fee_cents: 52, p_status: 'completed', p_period_end: 'string',
+  });
+  assert.equal(calls.find((c) => c.url.includes('/rpc/log_subscription_event')).body.p_event_id, 'paypal:WH-L1');
+});
+
+test('A refund is recorded against the ORIGINAL sale, and a ledger problem never breaks the webhook', async () => {
+  const refund = { id: 'WH-L2', event_type: 'PAYMENT.SALE.REFUNDED', resource: { sale_id: 'SALE-77', id: 'REFUND-1', amount: { total: '5.00', currency: 'USD' }, billing_agreement_id: 'I-SUB1' } };
+  const calls = fakeNetwork(hookRoutes(activeSub({ status: 'ACTIVE' }), { '/rpc/record_payment': () => { throw new Error('function does not exist'); } }));
+  const res = await worker.fetch(post('/api/webhooks/paypal', JSON.stringify(refund), hookHeaders), env);
+  assert.equal(res.status, 200, 'the subscription update already happened; the ledger is best effort');
+  assert.ok(calls.some((c) => c.url.includes('/rpc/apply_payment_webhook')));
+});
+
+// ---------- delete my account ----------
+const deleteRoutes = (row, extra = {}) => ({
+  '/auth/v1/user': () => Response.json(USER),
+  'select=provider,provider_subscription_id,status': () => Response.json(row ? [row] : []),
+  '/v1/oauth2/token': token,
+  '/cancel': () => new Response(null, { status: 204 }),
+  [`/auth/v1/admin/users/${USER.id}`]: () => Response.json({}),
+  ...extra,
+});
+test('Deleting an account stops PayPal billing FIRST, then removes the sign-in, and needs the word DELETE', async () => {
+  const calls = fakeNetwork(deleteRoutes({ provider: 'paypal', provider_subscription_id: 'I-SUB1', status: 'active' }));
+  assert.equal((await worker.fetch(post('/api/account/delete', { confirm: 'yes' }, headers), env)).status, 400);
+  const res = await worker.fetch(post('/api/account/delete', { confirm: 'DELETE' }, headers), env);
+  assert.deepEqual(await res.json(), { ok: true });
+  const cancelAt = calls.findIndex((c) => c.url.includes('/subscriptions/I-SUB1/cancel'));
+  const deleteAt = calls.findIndex((c) => c.url.includes('/auth/v1/admin/users/') && c.init.method === 'DELETE');
+  assert.ok(cancelAt >= 0 && deleteAt > cancelAt, 'billing is cancelled before the person is deleted');
+});
+
+test('If PayPal cannot cancel, nothing is deleted; "already cancelled" (422) is fine; a person with no subscription is simply deleted', async () => {
+  let calls = fakeNetwork(deleteRoutes({ provider: 'paypal', provider_subscription_id: 'I-SUB1', status: 'active' }, { '/cancel': () => new Response('{}', { status: 500 }) }));
+  assert.equal((await worker.fetch(post('/api/account/delete', { confirm: 'DELETE' }, headers), env)).status, 502);
+  assert.equal(calls.some((c) => c.init.method === 'DELETE'), false, 'the account is untouched');
+  calls = fakeNetwork(deleteRoutes({ provider: 'paypal', provider_subscription_id: 'I-SUB1', status: 'trialing' }, { '/cancel': () => new Response('{"name":"SUBSCRIPTION_STATUS_INVALID"}', { status: 422 }) }));
+  assert.deepEqual(await (await worker.fetch(post('/api/account/delete', { confirm: 'DELETE' }, headers), env)).json(), { ok: true });
+  calls = fakeNetwork(deleteRoutes(null));
+  assert.deepEqual(await (await worker.fetch(post('/api/account/delete', { confirm: 'DELETE' }, headers), env)).json(), { ok: true });
+  assert.equal(calls.some((c) => c.url.includes('/cancel')), false);
 });

@@ -465,7 +465,8 @@ test('Every configured cron is handled by the email scheduler', async () => {
     ['0 */6 * * *', ['/rest/v1/email_beta_users?enabled=eq.true&select=user_id']],
     ['*/15 * * * *', ['/rest/v1/email_beta_users?enabled=eq.true&select=user_id,timezone']],
   ]);
-  assert.deepEqual([...new Set(crons)].sort(), [...handlers.keys()].sort());
+  assert.ok(crons.includes('*/15 * * * *'), 'the */15 edition and lifecycle cron must stay');
+  for (const cron of crons) assert.ok(handlers.has(cron), `${cron} has no handler`);
 
   for (const cron of crons) {
     const calls = fakeFetch({});

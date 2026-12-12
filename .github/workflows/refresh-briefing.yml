@@ -38,7 +38,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          # Optional spending brakes. Leave unset for the defaults (500 summaries per run, 120 from full article text).
-          # To spend less: repo -> Settings -> Secrets and variables -> Actions -> Variables -> New repository variable.
-          MAX_NEW_NOTES: ${{ vars.MAX_NEW_NOTES }}
-          DEEP_SUMMARY_TOP: ${{ vars.DEEP_SUMMARY_TOP }}
+          # Spending brakes (DeepSeek is pay-as-you-go). Launch defaults: at most 250 new summaries per run, 60 of them from full article text.
+          # That is roughly half the old default and plenty for a 5/15/30 minute brief. To change: repo -> Settings -> Secrets and variables -> Actions -> Variables.
+          MAX_NEW_NOTES: ${{ vars.MAX_NEW_NOTES || '250' }}
+          DEEP_SUMMARY_TOP: ${{ vars.DEEP_SUMMARY_TOP || '60' }}
+          # How far back the ingest compares new stories with old ones (each run reads these rows from Supabase: it is part of the free 5 GB transfer allowance).
+          CLUSTER_WINDOW_HOURS: ${{ vars.CLUSTER_WINDOW_HOURS || '48' }}
+          CLUSTER_LOOKBACK_ROWS: ${{ vars.CLUSTER_LOOKBACK_ROWS || '1200' }}
+
+      # Publish the finished story data to Workers KV so readers never touch Supabase for content. Optional: it does nothing until the repository secret
+      # CLOUDFLARE_KV_NAMESPACE_ID exists (see CHANGES.md), and a problem here never fails the refresh.
+      - name: Publish ready-made story data to Workers KV (optional)
+        continue-on-error: true
+        run: node scripts/publish-artifacts.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_KV_NAMESPACE_ID: ${{ secrets.CLOUDFLARE_KV_NAMESPACE_ID }}

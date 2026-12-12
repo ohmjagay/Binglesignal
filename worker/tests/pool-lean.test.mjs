@@ -112,7 +112,7 @@ test('/api/pool asks for videos separately, merges without duplicates, and is ca
   assert.equal(pool.items.find((item) => item.id === 'a1').summary, 'Summary.');
   assert.deepEqual(Object.keys(pool.vectors), ['a']);
   assert.equal(calls.clusters.length, 2);
-  assert.equal(store.size, 1);
+  assert.equal(store.size, 2);   // the fresh copy and the longer-lived stale copy (served instantly if a rebuild is slow or fails)
 
   const before = calls.upstream;
   const second = await worker.fetch(get('/api/pool'), env);                       // served from the edge cache

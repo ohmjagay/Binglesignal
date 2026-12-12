@@ -3,7 +3,8 @@ import {CATS,CAT,GROUPS,LBL,CC,ISO,EUROPE,cname} from './taxonomy.js';
 import {listMfaFactors} from './mfa.js';
 import {renderOnboarding} from './onboarding.js';
 import {renderBrief} from './brief.js';
-import {tasteScores,updateTaste,capPerKey} from './taste.js';
+import {tasteScores,updateTaste,capPerKey,cosine} from './taste.js';
+import {icon,theme,themeKey,avatar,THEMES} from './icons.js';
 import {footerHTML,shareHTML,brandInner} from './chrome.js';
 import {plural,dropRepeats} from './textfmt.js';
 const BS=window.BS||{},$=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -112,7 +113,7 @@ async function requireMfaIfConfigured(){
 async function entered(){
  try{await loadUser()}catch{}
  if(await requireMfaIfConfigured())return;
- closeModal();await pull();const same=location.hash==='#/me/read';location.hash='#/me/read';if(same)route();document.dispatchEvent(new Event('bs:prefs'))
+ closeModal();await pull();const same=location.hash==='#/me/brief';location.hash='#/me/brief';if(same)route();document.dispatchEvent(new Event('bs:prefs'))
 }
 async function out(){const t=S?.at;try{if(t)await api('/auth/v1/logout',{m:'POST',t})}catch{}drop();const same=location.hash==='#/';location.hash='#/';if(same)route()}
 
@@ -175,7 +176,7 @@ function openNewPassword(){
   try{await api('/auth/v1/user',{m:'PUT',t:await token(),b:{password:a}});er.style.color='var(--ok)';er.textContent='Password updated.';setTimeout(()=>entered(),700)}
   catch(e){er.textContent=e.message;b.disabled=false;b.textContent='Save password'}};
  m.onclick=e=>{if(e.target.id==='ns')save()};m.onkeydown=e=>{if(e.key==='Enter')save()};$('#np')?.focus()}
-export function tune(){if(!P.sel.length)return'Pick at least one interest first.';savePrefs();if(S){location.hash='#/me/read';return''}openAuth(`Almost there${P.name?', '+P.name:''} - create your free account to unlock your personal Read and Watch feeds.`,'up');return''}
+export function tune(){if(!P.sel.length)return'Pick at least one interest first.';savePrefs();if(S){location.hash='#/me/brief';return''}openAuth(`Almost there${P.name?', '+P.name:''} - create your free account to unlock your personal Read and Watch feeds.`,'up');return''}
 
 /* ---------- header and footer ---------- */
 function paintHs(){const h=$('#hs');if(h)h.innerHTML=S?'<a class="btn fill sm" href="#/me/brief">My briefing</a><button class="link" id="so2">Sign out</button>':'<button class="link" id="si" type="button">Sign in</button><button class="btn fill sm" id="sf" type="button">Start free</button>';document.dispatchEvent(new Event('bs:auth'))}
@@ -234,24 +235,40 @@ function learn(i,lab,d,soft){const f=feat(i);
  persist()}
 
 /* ---------- personal pages ---------- */
-let TAB='read',READ=[],SHOWN=0,PF='all',MAXU=1,obs,sobs,SK=0,RID=0;const ACT=new Set(),VIS=new Map();
-const list=()=>PF==='all'?READ:READ.filter(c=>c.i.p===PF),
+let TAB='read',READ=[],SHOWN=0,PF='all',TOPIC='all',QF='',SORT='rank',WTOPIC='all',VIEW=(()=>{try{return localStorage.getItem('bs.view')==='list'?'list':'cards'}catch{return'cards'}})(),MAXU=1,obs,sobs,SK=0,RID=0;const ACT=new Set(),VIS=new Map();
+// Read filters: provider, topic, search text and sort order all combine. The ranking itself ("For you") is never changed by them.
+const list=()=>{let L=READ.filter(c=>(PF==='all'||c.i.p===PF)&&(TOPIC==='all'||themeKey(c.i.k)===TOPIC)&&(!QF||`${c.i.t} ${c.i.summary||''} ${c.i.s}`.toLowerCase().includes(QF)));
+ if(SORT==='new')L=[...L].sort((a,b)=>b.i.d-a.i.d);else if(SORT==='covered')L=[...L].sort((a,b)=>(b.i.n||1)-(a.i.n||1)||b.u-a.u);return L},
 chips=i=>{const g=[...(i.g||[]),...(i.m||[])].find(g=>P.geos.some(u=>inGeo(g,u))),m=i.k.filter(k=>P.sel.includes(k)).slice(0,3);return(g?`<span>${esc(cname(g))}</span>`:'')+(m.length?m:i.k.slice(0,1)).map(k=>`<span>${esc(LBL[k])}</span>`).join('')},
 eng=i=>i.p==='y'?fmt(i.e||0)+' views':i.p==='r'||i.p==='h'?'▲ '+fmt(i.e||0):'';
 const pkR=i=>i.summary?` data-pk-t="${esc(i.t)}" data-pk-y="${esc(i.summary)}" data-pk-s="${esc(i.s)}" data-pk-u="${safe(i.u)}"`:'';
-function cardR(c){const i=c.i,n=i.k.filter(k=>P.sel.includes(k)).length,
- t=c.ex?'<span class="tag ex" title="Something new to explore">New</span>':n>1?`<span class="tag mt" title="Touches ${n} interests">★ ${n}</span>`:'';
- return`<article class="card item" data-id="${i.id}"${pkR(i)}><div class="ct"><small>${esc(i.s)} · ${ago(i.d*1000)}${i.n>1?' · '+i.n+' sources':''}</small>${t}</div><a class="tt" href="${safe(i.u)}" target="_blank" rel="noopener noreferrer" data-a="open">${esc(i.t)}</a>${i.summary?`<p class="sm">${esc(i.summary)}</p>`:i.x?`<p class="sm">${esc(short(i.x,160))}</p>`:''}<div class="chips sm">${chips(i)}</div><div class="acts"><small>${eng(i)}</small><span><button data-a="like" title="Like" class="${PR.lk.includes(i.id)?'on':''}">♥</button><button data-a="save" title="Save" class="${PR.sv.includes(i.id)?'on':''}">⚑</button><button data-a="share" title="Share this story" aria-label="Share this story">↗</button><button data-a="hide" title="Less like this">✕</button><button data-a="mute" title="Mute this source">⊘</button></span></div></article>`}
-function cardV(c){const i=c.i;return`<div class="vc" data-id="${i.id}" data-a="vp" role="button" tabindex="0"><div class="th"><img src="https://i.ytimg.com/vi/${encodeURIComponent(i.vid)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><span class="pb">▶</span></div><h4>${esc(i.t)}</h4>${i.summary?`<p class="vn">${esc(short(i.summary,170))}</p>`:''}${i.why_it_matters?`<p class="why">${esc(i.why_it_matters)}</p>`:''}<small>${esc(i.s)} · ${fmt(i.e||0)} views · ${ago(i.d*1000)}</small><div class="chips sm">${c.ex?'<span>Explore</span>':c.tb>.4?'<span>Like your picks</span>':''}${chips(i)}</div></div>`}
+function cardR(c){const i=c.i,th=theme(i.k),n=i.k.filter(k=>P.sel.includes(k)).length,rel=c.rel||[];
+ const sm=i.summary?`<p class="rc-sum">${esc(i.summary)}</p>`:i.x?`<p class="rc-sum">${esc(short(i.x,200))}</p>`:`<p class="rc-sum pending">${icon('spark',14)}AI summary pending</p>`;
+ const badge=c.ex?'<span class="rc-new" title="Something new to explore">New to you</span>':n>1?`<span class="rc-fit" title="Matches ${n} of your interests">${icon('target',13)}${n}</span>`:'';
+ const related=rel.length?`<details class="rc-rel"><summary>${icon('layers',14)}${rel.length} related ${rel.length===1?'story':'stories'}</summary><ul>${rel.map(r=>`<li><a href="${safe(r.i.u)}" target="_blank" rel="noopener noreferrer">${esc(r.i.t)}</a><small>${esc(r.i.s)}, ${ago(r.i.d*1000)}</small></li>`).join('')}</ul></details>`:'';
+ return`<article class="rc th-${th.key} item" data-id="${i.id}"${pkR(i)}><div class="rc-top">${icon(th.icon,15)}<span>${esc(th.name)}</span><span class="sp"></span>${badge}</div><div class="rc-src">${avatar(i.s)}<div><b>${esc(i.s)}</b><span><em>${icon('clock',12)}${ago(i.d*1000)}</em>${i.n>1?`<em>${icon('layers',12)}${i.n} outlets</em>`:''}</span></div></div><a class="rc-h serif" href="${safe(i.u)}" target="_blank" rel="noopener noreferrer" data-a="open">${esc(i.t)}</a>${sm}<div class="rc-chips">${chips(i)}</div>${related}<div class="rc-acts"><small>${eng(i)}</small><button data-a="like" title="Like" aria-label="Like" class="${PR.lk.includes(i.id)?'on':''}">${icon('thumbUp',18)}</button><button data-a="save" title="Save for later" aria-label="Save for later" class="${PR.sv.includes(i.id)?'on':''}">${icon('bookmark',18)}</button><button data-a="share" title="Share this story" aria-label="Share this story">${icon('share',18)}</button><button data-a="hide" title="Show me less like this" aria-label="Show me less like this">${icon('eyeOff',18)}</button><button data-a="mute" title="Mute this source" aria-label="Mute this source">${icon('ban',18)}</button></div></article>`}
+function cardV(c){const i=c.i,th=theme(i.k);
+ const sm=i.summary?`<p class="wc-sum">${esc(short(i.summary,190))}</p>`:`<p class="wc-sum pending">${icon('spark',14)}AI note pending</p>`;
+ return`<div class="wc th-${th.key}" data-id="${i.id}" data-a="vp" role="button" tabindex="0" aria-label="Play: ${esc(i.t)}"><div class="wc-th"><img src="https://i.ytimg.com/vi/${encodeURIComponent(i.vid)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><span class="wc-play">${icon('play',22)}</span><span class="wc-theme">${icon(th.icon,13)}${esc(th.name)}</span></div><div class="wc-b"><div class="wc-ch">${avatar(i.s)}<b>${esc(i.s)}</b><em>${icon('eye',12)}${fmt(i.e||0)} views</em><em>${icon('clock',12)}${ago(i.d*1000)}</em></div><h4 class="serif">${esc(i.t)}</h4>${sm}${i.why_it_matters?`<p class="wc-why">${icon('target',16)}<span>${esc(i.why_it_matters)}</span></p>`:''}<div class="rc-chips">${c.ex?'<span>Explore</span>':c.tb>.4?'<span>Like your picks</span>':''}${chips(i)}</div></div></div>`}
 function shell(tab){const b=brandInner('g2');
- $('#app').innerHTML=`<header class="top"><div class="wrap bar"><a class="brand serif" href="/" aria-label="BingleSignal home">${b}</a><nav class="tabs2"><a href="#/me/brief" class="${tab==='brief'?'on':''}">FEATURED 15</a><a href="#/me/read" class="${tab==='read'?'on':''}">READ</a><a href="#/me/watch" class="${tab==='watch'?'on':''}">WATCH</a>${BS.emailBeta?`<a href="#/email" class="${tab==='email'?'on':''}">EMAIL BETA</a>`:''}</nav><div class="hdr-r"><a class="link" href="#/onboarding">Brief settings</a><a class="link" href="#/account">Account</a><button class="link" data-a="ep">Preferences</button><button class="link" data-a="so">Sign out</button></div></div></header><main class="wrap" id="am"></main>`}
-function summary(n,total){return`<section class="sum"><div class="eyebrow">${TAB==='read'?'Read':'Watch'} · ranked for you</div><h1 class="serif">${P.name?esc(P.name)+', your':'Your'} ${TAB==='read'?'reading list':'video queue'}</h1><div class="chips sm">${P.geos.map(g=>`<span>${esc(cname(g))}</span>`).join('')}${P.sel.slice(0,8).map(id=>`<span>${esc(LBL[id])}</span>`).join('')}${P.sel.length>8?`<span>+${P.sel.length-8} more</span>`:''}</div><small>${n} ranked from ${plural(total,'candidate')} · feed built ${POOL.gen?ago(POOL.gen*1000):'just now'} · it learns from every like, hide, skip and watch</small></section>`}
+ $('#app').innerHTML=`<header class="top"><div class="wrap bar"><a class="brand serif" href="/" aria-label="BingleSignal home">${b}</a><nav class="tabs2"><a href="#/me/brief" class="${tab==='brief'?'on':''}">FEATURED</a><a href="#/me/read" class="${tab==='read'?'on':''}">READ</a><a href="#/me/watch" class="${tab==='watch'?'on':''}">WATCH</a>${BS.emailBeta?`<a href="#/email" class="${tab==='email'?'on':''}">EMAIL BETA</a>`:''}</nav><div class="hdr-r"><a class="link" href="#/onboarding">Brief settings</a><a class="link" href="#/account">Account</a><button class="link" data-a="ep">Preferences</button><button class="link" data-a="so">Sign out</button></div><button class="burger" data-a="menu" aria-label="Menu" aria-expanded="false">${icon('more',22)}</button></div></header><main class="wrap" id="am"></main><nav class="bnav" aria-label="Sections"><a href="#/me/brief" class="${tab==='brief'?'on':''}"${tab==='brief'?' aria-current="page"':''}>${icon('clock',22)}Featured</a><a href="#/me/read" class="${tab==='read'?'on':''}"${tab==='read'?' aria-current="page"':''}>${icon('newspaper',22)}Read</a><a href="#/me/watch" class="${tab==='watch'?'on':''}"${tab==='watch'?' aria-current="page"':''}>${icon('play',22)}Watch</a></nav>`}
+function summary(n,total){const read=TAB==='read';
+ return`<section class="rhead"><h1 class="serif">${P.name?esc(P.name)+', your ':'Your '}<span>${read?'reading list':'video queue'}</span></h1><div class="rstat"><span>${icon('layers',15)}${n} ranked from ${plural(total,'candidate')}</span><span>${icon('refresh',15)}Built ${POOL.gen?ago(POOL.gen*1000):'just now'}</span><span>${icon('sliders',15)}Learns from every like, hide, skip and watch</span></div><div class="rtopics">${P.geos.slice(0,2).map(g=>`<span>${icon('pin',13)}${esc(cname(g))}</span>`).join('')}${P.sel.slice(0,6).map(id=>`<span class="th-${themeKey(id)}">${icon(theme(id).icon,13)}${esc(LBL[id])}</span>`).join('')}${P.sel.length>6?`<span>+${P.sel.length-6} more</span>`:''}</div></section>`}
 function empty(){return`<div class="card end">Your personal feed is being prepared. The first edition appears within a few minutes of the first automatic build - please check back shortly.</div>`}
+// Stories about the same event arrive as separate clusters; fold close matches under the best-ranked one ("2 related stories").
+function groupRelated(L,limit=.84){const kept=[];for(const c of L){const v=c.i.embedding;let host=null;if(v)for(const k of kept){if(k.i.embedding&&cosine(v,k.i.embedding)>=limit){host=k;break}}if(host)(host.rel||(host.rel=[])).push(c);else kept.push(c)}return kept}
+function facets(){const f={};READ.filter(c=>(PF==='all'||c.i.p===PF)&&(!QF||`${c.i.t} ${c.i.summary||''} ${c.i.s}`.toLowerCase().includes(QF))).forEach(c=>{const k=themeKey(c.i.k);f[k]=(f[k]||0)+1});return f}
+function readBar(){const f=facets(),all=Object.values(f).reduce((a,b)=>a+b,0),prov={};READ.forEach(c=>prov[c.i.p]=(prov[c.i.p]||0)+1);
+ return`<div class="rbar"><div class="rbar-top"><label class="rsearch">${icon('search',17)}<input id="rq" type="search" placeholder="Search these stories" aria-label="Search these stories" value="${esc(QF)}" autocomplete="off"></label><select class="rsel" id="rs" aria-label="Sort stories"><option value="rank"${SORT==='rank'?' selected':''}>Sorted for you</option><option value="new"${SORT==='new'?' selected':''}>Newest first</option><option value="covered"${SORT==='covered'?' selected':''}>Most covered</option></select><div class="seg" role="group" aria-label="Layout"><button type="button" data-a="vw" data-k="cards" aria-pressed="${VIEW==='cards'}" aria-label="Cards">${icon('grid',16)}</button><button type="button" data-a="vw" data-k="list" aria-pressed="${VIEW==='list'}" aria-label="List">${icon('list',16)}</button></div></div>
+<div class="rchips"><button type="button" class="fchip" data-a="tp" data-k="all" aria-pressed="${TOPIC==='all'}">All <em>${all}</em></button>${Object.entries(f).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="fchip th-${k}" data-a="tp" data-k="${k}" aria-pressed="${TOPIC===k}">${icon(THEMES[k].icon,15)}${esc(THEMES[k].name)} <em>${n}</em></button>`).join('')}${Object.keys(prov).length>1?Object.keys(prov).map(k=>`<button type="button" class="fchip" data-a="pf" data-k="${k}" aria-pressed="${PF===k}">${PL[k]} <em>${prov[k]}</em></button>`).join(''):''}</div></div>`}
+function repaintList(){const box=$('#rl'),s=$('#sent');if(!box||!s)return;obs?.disconnect();sobs?.disconnect();SHOWN=0;box.innerHTML='';box.className='rgrid'+(VIEW==='list'?' is-list':'');
+ const bar=$('#rbar');if(bar)bar.innerHTML=readBar();
+ if(!list().length){s.innerHTML='<div class="end">No stories match. Try a different topic or clear the search.</div>';return}
+ sobs=new IntersectionObserver(es=>{if(es[0].isIntersecting)more()},{rootMargin:'700px'});more();sobs.observe(s)}
 function renderRead(){
- const cap=BS.readCap||200;READ=dropRepeats(rank(POOL.items,cap,false),c=>c.i.t);MAXU=READ[0]?.u||1;SHOWN=0;SK=0;VIS.clear();obs?.disconnect();
+ const cap=BS.readCap||200;READ=groupRelated(dropRepeats(rank(POOL.items,cap,false),c=>c.i.t));MAXU=READ[0]?.u||1;SHOWN=0;SK=0;VIS.clear();obs?.disconnect();
  if(!READ.length){$('#am').innerHTML=summary(0,0)+empty();return}
- const cnt={};READ.forEach(c=>cnt[c.i.p]=(cnt[c.i.p]||0)+1);
- $('#am').innerHTML=summary(READ.length,POOL.items.filter(i=>!i.v).length)+`<div class="pills"><button class="chip${PF==='all'?' on':''}" data-a="pf" data-k="all">All ${READ.length}</button>${Object.keys(cnt).map(k=>`<button class="chip${PF===k?' on':''}" data-a="pf" data-k="${k}">${PL[k]} ${cnt[k]}</button>`).join('')}</div><div id="rl"></div><div id="sent"></div>`;
+ $('#am').innerHTML=summary(READ.length,POOL.items.filter(i=>!i.v).length)+`<div id="rbar">${readBar()}</div><div id="rl" class="rgrid${VIEW==='list'?' is-list':''}"></div><div id="sent"></div>`;
  obs=new IntersectionObserver(es=>{for(const e of es){const id=e.target.dataset.id,i=ITEM[id];if(!i)continue;
   if(e.isIntersecting&&e.intersectionRatio>=.6){VIS.set(id,Date.now());if(!PR.seen[id])FIRST.add(id);PR.seen[id]=Date.now()}
   else if(VIS.has(id)){const d=Date.now()-VIS.get(id);VIS.delete(id);if(FIRST.delete(id))tally(d);if(!ACT.has(id)&&SK<40){SK++;if(d<900)learn(i,{k:1,c:0},-.08,1);else if(d>4000)learn(i,{c:.6},.08,1)}}}},{threshold:[0,.6]});
@@ -285,8 +302,10 @@ async function recordEditionCompletion(){
 }
 function renderWatch(){
  const cap=BS.watchCap||200,W=capPerKey(rank(POOL.items,cap+12,true),c=>c.i.s,3).slice(0,cap); // at most 3 videos per channel up front
-
- $('#am').innerHTML=summary(W.length,POOL.items.filter(i=>i.v).length)+(W.length?`<div class="vgrid">${W.map(cardV).join('')}</div><div class="end">Top ${plural(W.length,'video')} for you. Playing a video teaches your feed what you really like.</div>`:empty())}
+ const f={};W.forEach(c=>{const k=themeKey(c.i.k);f[k]=(f[k]||0)+1});if(WTOPIC!=='all'&&!f[WTOPIC])WTOPIC='all';
+ const shown=WTOPIC==='all'?W:W.filter(c=>themeKey(c.i.k)===WTOPIC);
+ const chips=Object.keys(f).length>1?`<div class="rbar"><div class="rchips"><button type="button" class="fchip" data-a="wt" data-k="all" aria-pressed="${WTOPIC==='all'}">All <em>${W.length}</em></button>${Object.entries(f).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="fchip th-${k}" data-a="wt" data-k="${k}" aria-pressed="${WTOPIC===k}">${icon(THEMES[k].icon,15)}${esc(THEMES[k].name)} <em>${n}</em></button>`).join('')}</div></div>`:'';
+ $('#am').innerHTML=summary(W.length,POOL.items.filter(i=>i.v).length)+(W.length?`${chips}<div class="wgrid">${shown.map(cardV).join('')}</div><div class="end">Top ${plural(W.length,'video')} for you. Playing a video teaches your feed what you really like.</div>`:empty())}
 async function emailApi(path,method='GET',body){
  let access=await token();if(!access)throw new Error('Your sign-in expired. Please sign in again.');
  const send=access=>fetch(path,{method,headers:{authorization:'Bearer '+access,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
@@ -437,10 +456,17 @@ function play(i){
  onClose=()=>{clearInterval(tick);removeEventListener('message',on);const w=got?watched:(Date.now()-t0)/1000*.6,r=dur?cl(w/dur,0,1):cl(w/120,0,1);learn(i,{c:1,l:r>.6?1:0,k:w<4?1:0},w<4?-.6:2*r-.5);sendFeedback(i,w<4?'skip':'dwell');if(TAB==='watch'&&$('#am'))renderWatch()}}
 $('#app').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,card=b.closest('[data-id]'),i=ITEM[card?.dataset.id];
  if(a==='so')return out();if(a==='ep'){location.hash='#/';setTimeout(()=>$('#tune')?.scrollIntoView({behavior:'smooth'}),80);return}
- if(a==='pf'){PF=b.dataset.k;return renderRead()}if(!i)return;
+ if(a==='pf'){PF=PF===b.dataset.k?'all':b.dataset.k;return repaintList()}
+ if(a==='tp'){TOPIC=b.dataset.k;return repaintList()}
+ if(a==='wt'){WTOPIC=b.dataset.k;return renderWatch()}
+ if(a==='vw'){VIEW=b.dataset.k;try{localStorage.setItem('bs.view',VIEW)}catch{}return repaintList()}
+ if(a==='menu'){const t=b.closest('.top');t?.classList.toggle('open');b.setAttribute('aria-expanded',String(!!t?.classList.contains('open')));return}
+ if(!i)return;
  if(a==='open'){ACT.add(i.id);learn(i,{c:1},.5);sendFeedback(i,'open')}
  else if(a==='like')b.classList.toggle('on',like(i));else if(a==='save')b.classList.toggle('on',save(i));
  else if(a==='share')shareStory(i);else if(a==='hide'){hide(i);card.remove()}else if(a==='mute'){hide(i,'mute_source',i.s);card.remove()}else if(a==='vp')play(i)});
+let rqTimer;$('#app').addEventListener('input',e=>{if(e.target.id!=='rq')return;clearTimeout(rqTimer);const v=e.target.value.trim().toLowerCase();rqTimer=setTimeout(()=>{QF=v;repaintList();const q=$('#rq');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},220)});
+$('#app').addEventListener('change',e=>{if(e.target.id==='rs'){SORT=e.target.value;repaintList()}});
 $('#app').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset?.a==='vp'){e.preventDefault();e.target.click()}});
 
 /* ---------- routing ---------- */

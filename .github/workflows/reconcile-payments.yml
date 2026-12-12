@@ -9,6 +9,36 @@ permissions:
   contents: read
 
 jobs:
+  paypal:
+    # PayPal is the live payment route. Webhooks are the fast path; this nightly job double-checks every PayPal subscription straight from PayPal and corrects
+    # anything a lost webhook left wrong. It needs these repository secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET
+    # (the same values the Worker uses). Until they exist it just prints a note and finishes. To switch it off: repository variable PAYPAL_RECONCILE = false.
+    if: ${{ vars.PAYPAL_RECONCILE != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reconcile PayPal subscriptions
+        run: node scripts/reconcile-paypal.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PAYPAL_CLIENT_ID: ${{ secrets.PAYPAL_CLIENT_ID }}
+          PAYPAL_CLIENT_SECRET: ${{ secrets.PAYPAL_CLIENT_SECRET }}
+          PAYPAL_ENV: ${{ vars.PAYPAL_ENV }}
+      - name: Tell me on Telegram if the reconciliation found a problem
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          [ -n "$TG_TOKEN" ] && curl -fsS "https://api.telegram.org/bot$TG_TOKEN/sendMessage" \
+            -d chat_id="$TG_CHAT" \
+            -d text="BingleSignal PayPal reconciliation found a problem: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" || true
+
   reconcile:
     # Legacy Razorpay reconciliation: runs only if you set the repository variable RAZORPAY_ENABLED to true. BingleSignal bills through PayPal in US dollars.
     if: ${{ vars.RAZORPAY_ENABLED == 'true' }}

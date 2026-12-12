@@ -59,7 +59,7 @@ export async function renderOnboarding(root) {
         button.disabled = false;
       }
     });
-    root.querySelector('#skip-onboarding').addEventListener('click', () => { location.hash = '#/me/read'; });
+    root.querySelector('#skip-onboarding').addEventListener('click', () => { location.hash = '#/me/brief'; });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const data = new FormData(form);

@@ -278,7 +278,7 @@ for(const batch of embeddingBatches){
  if(vectors.length!==batch.length)throw new Error('Story embedding count did not match the request');
  batch.forEach((group,index)=>{group.embedding=roundVector(vectors[index]);for(const item of group.m)item.embedding=group.embedding});
 }
-const oldClusters=await apiRequest(`/rest/v1/story_clusters?select=story_id,stories,embedding,source_tier,source_count,published_at,expires_at&published_at=gte.${encodeURIComponent(new Date(now-72*36e5).toISOString())}&order=published_at.desc&limit=2000`);
+const oldClusters=await apiRequest(`/rest/v1/story_clusters?select=story_id,stories,embedding,source_tier,source_count,published_at,expires_at&published_at=gte.${encodeURIComponent(new Date(now-(+process.env.CLUSTER_WINDOW_HOURS||48)*36e5).toISOString())}&order=published_at.desc&limit=${+process.env.CLUSTER_LOOKBACK_ROWS||1200}`);
 for(const group of cl){
  let best=null,similarity=.78;
  for(const old of oldClusters){const score=cosine(group.embedding,old.embedding);if(score>=similarity){best=old;similarity=score}}

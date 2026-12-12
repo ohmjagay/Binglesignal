@@ -16,6 +16,7 @@
 import { handleDeleteEmailData, handleEmailRequest, handleEmailSchedule } from './email-beta.js';
 import { handleForwardEmail } from './forward.js';
 import { handleBriefingRequest, handleEditionSchedule } from './briefing.js';
+import { swrText } from './edge-cache.js';
 import { handleDeliveryRequest } from './delivery.js';
 import { handleLifecycleSchedule } from './lifecycle.js';
 import { checkApiRateLimit } from './rate-limit.js';
@@ -220,6 +221,32 @@ async function handleRazorpay(req, env) {
   await applyPatch(env, m, eventId, 'razorpay', evt.event);
   return json({ ok: true });
 }
+// The payments ledger (billing history, receipts, revenue) and the subscription audit trail. Best effort: it needs supabase/017_launch_hardening.sql, and a
+// problem here is logged and NEVER blocks the webhook, because the subscription itself has already been updated above.
+async function recordBilling(env, evt, m, sub) {
+  try {
+    const type = String(evt.event_type || '');
+    const r = evt.resource || {};
+    const cents = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) : null; };
+    if (/^PAYMENT\.SALE\.(COMPLETED|REFUNDED|REVERSED)$/.test(type)) {
+      const completed = type.endsWith('COMPLETED');
+      // For a refund or reversal PayPal's resource is the refund itself; the original payment is sale_id / parent_payment.
+      const paymentId = completed ? r.id : (r.sale_id || r.parent_payment || r.id);
+      if (paymentId) {
+        await sb(env, '/rest/v1/rpc/record_payment', { method: 'POST', body: JSON.stringify({
+          p_user_id: m.who.user_id, p_provider: 'paypal', p_payment_id: String(paymentId), p_subscription_id: sub?.id || null,
+          p_amount_cents: cents(r.amount?.total ?? r.amount?.value), p_currency: r.amount?.currency || r.amount?.currency_code || 'USD',
+          p_fee_cents: cents(r.transaction_fee?.value), p_status: completed ? 'completed' : type.endsWith('REFUNDED') ? 'refunded' : 'reversed',
+          p_period_end: m.patch?.current_period_end || null,
+        }) });
+      }
+    }
+    await sb(env, '/rest/v1/rpc/log_subscription_event', { method: 'POST', body: JSON.stringify({
+      p_user_id: m.who.user_id, p_event_id: `paypal:${evt.id}`, p_event_type: type, p_status: m.patch?.status || null,
+    }) });
+  } catch (error) { console.warn('billing ledger skipped:', error?.message || error); }
+}
+
 async function handlePaypal(req, env) {
   const raw = await req.text();
   if (!(await verifyPaypalWebhook(env, req.headers, raw))) return json({ error: 'bad signature' }, 401);
@@ -231,7 +258,9 @@ async function handlePaypal(req, env) {
   const sub = await getPaypalSubscription(env, subscriptionId);
   const m = mapPaypal(evt, sub);
   if (!m) return json({ ok: true, ignored: evt.event_type });
+  if (m.neverPaid) { await releaseTrialSubscription(env, m.who.user_id, subscriptionId); return json({ ok: true, released: true }); }
   await applyPatch(env, m, evt.id, 'paypal', m.type || evt.event_type);
+  await recordBilling(env, evt, m, sub);
   return json({ ok: true });
 }
 async function handleGlobal(req, env) {
@@ -419,22 +448,62 @@ async function authUser(req, env) {
   const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, authorization: `Bearer ${token}` } });
   return u.ok ? u.json() : null;
 }
+// A subscription cancelled before its first payment (during the free trial) never cost anything. Forget the PayPal subscription so the person can subscribe
+// again, and leave the status alone so the trial days they have left are kept. The filter makes this a no-op for anyone who has already paid.
+async function releaseTrialSubscription(env, userId, subscriptionId) {
+  return sb(env, `/rest/v1/subscriptions?user_id=eq.${encodeURIComponent(userId)}&status=eq.trialing&provider_subscription_id=eq.${encodeURIComponent(subscriptionId)}`,
+    { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ provider_subscription_id: null, cancel_at_period_end: false, updated_at: new Date().toISOString() }) });
+}
+
+// "Delete my account": billing is stopped FIRST (deleting someone who is still being charged would be the worst outcome), then the sign-in is removed.
+// Everything that belongs to the person (profile, feedback, subscription, editions, usage counters) goes with it through the database's cascades;
+// payment records are kept without the link to the person, for tax and bookkeeping.
+async function handleAccountDelete(req, env) {
+  const user = await authUser(req, env);
+  if (!user) return json({ error: 'login required' }, 401);
+  let body; try { body = await req.json(); } catch { body = null; }
+  if (body?.confirm !== 'DELETE') return json({ error: 'Type DELETE to confirm.' }, 400);
+  const rows = await (await sb(env, `/rest/v1/subscriptions?user_id=eq.${user.id}&select=provider,provider_subscription_id,status`)).json();
+  const s = rows?.[0];
+  if (s?.provider_subscription_id && ['active', 'past_due', 'trialing'].includes(s.status)) {
+    if (s.provider !== 'paypal') return json({ error: 'Please email us so we can stop your billing before deleting your account.' }, 409);
+    try { await cancelPaypalSubscription(env, s.provider_subscription_id); } catch (error) {
+      if (!(error instanceof PaypalError)) throw error;
+      if (error.status !== 422) { // 422 = PayPal says it is already cancelled, which is exactly what we want
+        console.error('PayPal could not cancel before an account deletion', { status_code: error.status });
+        return json({ error: 'PayPal could not cancel your subscription, so nothing was deleted. Please try again or email us.' }, 502);
+      }
+    }
+  }
+  const res = await sb(env, `/auth/v1/admin/users/${user.id}`, { method: 'DELETE' });
+  if (!res.ok) { console.error('Account deletion failed', { status_code: res.status }); return json({ error: 'The account could not be deleted. Please email us.' }, 502); }
+  return json({ ok: true });
+}
+
 async function handleCancel(req, env) {
   const user = await authUser(req, env);
   if (!user) return json({ error: 'login required' }, 401);
-  const rows = await (await sb(env, `/rest/v1/subscriptions?user_id=eq.${user.id}&select=provider,provider_subscription_id,status,current_period_end`)).json();
+  const rows = await (await sb(env, `/rest/v1/subscriptions?user_id=eq.${user.id}&select=provider,provider_subscription_id,status,current_period_end,trial_ends_at`)).json();
   const s = rows?.[0];
-  if (!s || s.status !== 'active' || !s.provider_subscription_id) return json({ error: 'no active subscription to cancel' }, 404);
+  // Active, payment-problem and (PayPal) subscribed-during-trial customers can all cancel in the app. Before this, someone who subscribed on day 3 of the trial
+  // had no Cancel button and was charged on day 7.
+  const trialing = s?.status === 'trialing' && s?.provider === 'paypal';
+  if (!s || !s.provider_subscription_id || !(s.status === 'active' || s.status === 'past_due' || trialing)) return json({ error: 'no active subscription to cancel' }, 404);
   if (s.provider === 'paypal') {
-    // PayPal stops billing at once; the customer keeps access until the end of the period they already paid for (current_period_end is kept).
+    // PayPal stops billing at once. A paying customer keeps access until the end of the period they already paid for (current_period_end is kept);
+    // a customer still in the free trial is never charged and keeps the trial days they have left.
     try { await cancelPaypalSubscription(env, s.provider_subscription_id); } catch (error) {
       if (!(error instanceof PaypalError)) throw error;
       console.error('PayPal could not cancel the subscription', { status_code: error.status, paypal_error: error.detail });
       return json({ error: 'PayPal could not cancel this subscription' }, 502);
     }
-    await sb(env, `/rest/v1/subscriptions?user_id=eq.${user.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' },
-      body: JSON.stringify({ cancel_at_period_end: true, updated_at: new Date().toISOString() }) });
-    return json({ ok: true, ends_at: s.current_period_end });
+    const saved = trialing
+      ? await releaseTrialSubscription(env, user.id, s.provider_subscription_id)
+      : await sb(env, `/rest/v1/subscriptions?user_id=eq.${user.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ cancel_at_period_end: true, updated_at: new Date().toISOString() }) });
+    // PayPal is already cancelled, so the customer is told the truth either way; the webhook that follows repairs our own copy.
+    if (!saved.ok) console.error('Cancelled at PayPal but the cancel flag was not saved', { status_code: saved.status });
+    return json({ ok: true, ...(trialing ? { trial: true } : {}), ends_at: trialing ? s.trial_ends_at : s.current_period_end });
   }
   if (s.provider !== 'razorpay') return json({ ok: true, manual: true });
   const r = await fetch(`https://api.razorpay.com/v1/subscriptions/${encodeURIComponent(s.provider_subscription_id)}/cancel`, { method: 'POST',
@@ -560,37 +629,36 @@ export function addTeaserSummaries(items, notes) {
   });
 }
 
-async function handleTeaser(req, env, ctx) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const key = new Request(new URL('/api/teaser', req.url).toString());
-  const hit = cache ? await cache.match(key) : null;
-  if (hit) return hit;
+// The homepage headlines. Cached 15 minutes at the edge with an older copy kept for 6 hours (see edge-cache.js): a busy launch day costs a handful of Supabase
+// reads in total, and a Supabase hiccup shows the last good headlines instead of an error.
+async function buildTeaserBody(env) {
   const missing = missingSupabaseConfig(env, ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']);
   if (missing.length) {
     console.error(`teaser: Worker setup problem: missing or invalid ${missing.join(', ')}`); // fix: docs/FIX-2026-11-11.md
-    return json({ error: 'teaser unavailable' }, 503);
+    throw new Error('teaser unavailable');
   }
-  let response;
-  try {
-    response = await sb(env, `/rest/v1/story_clusters?select=story_id,stories,source_count,published_at&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc&limit=400`);
-  } catch (error) {
-    console.error('teaser: could not reach Supabase:', error?.message || error);
-    return json({ error: 'teaser unavailable' }, 503);
-  }
-  if (!response.ok) return json({ error: 'teaser unavailable' }, 503);
+  const response = await sb(env, `/rest/v1/story_clusters?select=story_id,stories,source_count,published_at&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc&limit=400`);
+  if (!response.ok) throw new Error('teaser unavailable');
   let items = teaserItems(await response.json());
-  if (!items.length) return json({ error: 'teaser unavailable' }, 503);
+  if (!items.length) return { body: '', cache: false };
   try { // one small extra lookup for the hover summaries; if it fails, the teaser is simply headlines, as before
     const notes = await sb(env, `/rest/v1/story_notes?select=story_id,summary,why_it_matters&story_id=in.(${items.map((item) => encodeURIComponent(item.c)).join(',')})`);
     if (notes.ok) items = addTeaserSummaries(items, await notes.json());
   } catch (error) {
     console.error('teaser: summaries unavailable:', error?.message || error);
   }
-  const out = new Response(JSON.stringify({ v: 5, gen: new Date().toISOString(), n: items.length, items }), {
-    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300, stale-while-revalidate=600' },
-  });
-  if (cache && ctx?.waitUntil) ctx.waitUntil(cache.put(key, out.clone()));
-  return out;
+  return { body: JSON.stringify({ v: 5, gen: new Date().toISOString(), n: items.length, items }), cache: true };
+}
+
+async function handleTeaser(req, env, ctx) {
+  try {
+    const body = await swrText(req, ctx, 'teaser/v2', 900, () => buildTeaserBody(env));
+    if (!body) return json({ error: 'teaser unavailable' }, 503);
+    return new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300, stale-while-revalidate=600' } });
+  } catch (error) {
+    console.error('teaser: could not build:', error?.message || error);
+    return json({ error: 'teaser unavailable' }, 503);
+  }
 }
 
 export default {
@@ -624,15 +692,15 @@ export default {
         return await handleDeliveryRequest(req, env);
       }
       if (['/api/pool', '/api/edition/latest', '/api/edition/event', '/api/metrics',
-        '/api/feedback', '/api/profile', '/api/watchlist', '/api/brief', '/api/brief/event'].includes(p)) {
-        return await handleBriefingRequest(req, env);
+        '/api/feedback', '/api/profile', '/api/watchlist', '/api/brief', '/api/brief/event', '/api/usage'].includes(p)) {
+        return await handleBriefingRequest(req, env, ctx);
       }
       if (p === '/api/privacy/delete-email-data') return await handleDeleteEmailData(req, env);
       if (p.startsWith('/api/email/')) return await handleEmailRequest(req, env);
       if (p === '/api/quote' && req.method === 'GET') return razorpayEnabled(env) ? await handleQuote(req, env) : await notFound(req, env);
       if (req.method !== 'POST') return await notFound(req, env);
-      if (p === '/api/checkout' || p === '/api/cancel' || p === '/api/plan/switch') {
-        const action = p === '/api/checkout' ? 'checkout' : p === '/api/cancel' ? 'cancel' : 'plan_switch';
+      if (p === '/api/checkout' || p === '/api/cancel' || p === '/api/plan/switch' || p === '/api/account/delete') {
+        const action = p === '/api/checkout' ? 'checkout' : p === '/api/cancel' ? 'cancel' : p === '/api/account/delete' ? 'account_delete' : 'plan_switch';
         const limit = await checkApiRateLimit(req, env, action);
         if (!limit.available) return json({ error: 'Rate limiting is temporarily unavailable; please try again shortly' }, 503);
         if (!limit.allowed) return new Response(JSON.stringify({ error: 'Too many requests; please try again later' }), {
@@ -641,6 +709,7 @@ export default {
         });
         if (action === 'checkout') return await handleCheckout(req, env);
         if (action === 'cancel') return await handleCancel(req, env);
+        if (action === 'account_delete') return await handleAccountDelete(req, env);
         return await handlePlanSwitch(req, env);
       }
       if (p === '/api/webhooks/razorpay') return razorpayEnabled(env) ? await handleRazorpay(req, env) : await notFound(req, env);

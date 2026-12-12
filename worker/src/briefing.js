@@ -2,6 +2,8 @@ import { authUser, missingSupabaseConfig, supabaseRequest } from './supabase.js'
 import { deliverEdition } from './delivery.js';
 import { sanitizeStory } from './story-quality.js';
 import { composeBrief, ROLE_TEMPLATES, ROLE_ALIASES, DECISIONS, MODES, modeForHour, BRIEF_MINUTES, US_STATES } from './ranking.js';
+import { swrText, kvStream, kvJson, memoGet, memoSet } from './edge-cache.js';
+import { allowAction } from './local-limit.js';
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -84,16 +86,19 @@ async function notesForStories(env, ids, columns = NOTE_COLUMNS) {
 // Now: a few hundred stories, each group's vector is sent ONCE in `vectors` (rounded to 3 decimals), and the finished answer is
 // kept in Cloudflare's edge cache for 30 minutes (the briefing only changes every 6 hours), so most visitors cost nothing and
 // never touch Supabase: this also protects the free Supabase data-transfer allowance.
-export const POOL_LIMITS = { rows: 1000, videoRows: 250, articles: 1200, videos: 300, cacheSeconds: 1800 };
+// rows/videoRows are how many story groups one rebuild reads from Supabase. They were 1000/250 (about 7 MB per rebuild per Cloudflare location) and the cache lived
+// 30 minutes; with the free 5 GB Supabase allowance that does not survive a global launch. Now fewer rows, a 90-minute cache, a stale copy that outlives it and
+// (once the KV namespace exists) a copy published by the ingest job, so readers do not touch Supabase for content at all.
+export const POOL_LIMITS = { rows: 700, videoRows: 150, articles: 1200, videos: 300, cacheSeconds: 5400 };
 const roundVector = (vector) => vector.map((x) => Math.round(Number(x) * 1000) / 1000);
 
-async function leanPoolRows(env, now = new Date()) {
+async function leanPoolRows(env, now = new Date(), limits = POOL_LIMITS) {
   const base = `/rest/v1/story_clusters?select=story_id,stories,embedding,source_tier,source_count,published_at,expires_at&expires_at=gt.${encodeURIComponent(now.toISOString())}&order=published_at.desc`;
   const [recent, videos] = await Promise.all([
-    rows(env, `${base}&limit=${POOL_LIMITS.rows}`),
+    rows(env, `${base}&limit=${limits.rows}`),
     // Videos are fetched on their own so a flood of fresh articles can never push them out of WATCH.
     // If Supabase ever rejects this filter, READ keeps working and WATCH falls back to the videos found in the newest rows.
-    rows(env, `${base}&stories->0->>v=eq.1&limit=${POOL_LIMITS.videoRows}`)
+    rows(env, `${base}&stories->0->>v=eq.1&limit=${limits.videoRows}`)
       .catch((error) => { console.warn('pool: separate video query skipped:', error?.message); return []; }),
   ]);
   const byId = new Map();
@@ -132,32 +137,26 @@ export function leanPool(clusterRows, notes) {
   return { items, vectors };
 }
 
-async function servePool(req, env, plan) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const key = new Request(new URL(`/__cache/pool/v2/${plan}`, req.url).toString());
+// The finished /api/pool answer. Exported so scripts/publish-artifacts.mjs can build exactly the same text and publish it to Workers KV.
+export async function buildPoolBody(env, plan = 'lite') {
+  const clusters = await leanPoolRows(env);
+  const notes = await notesForStories(env, clusters.map((story) => story.story_id), POOL_NOTE_COLUMNS);
+  const { items, vectors } = leanPool(clusters, notes);
+  // An empty pool is never kept, so the first good refresh shows up immediately.
+  return { body: JSON.stringify({ plan, gen: Math.floor(Date.now() / 1000), items, vectors }), cache: items.length > 0 };
+}
+
+async function servePool(req, env, plan, ctx) {
   const privateHeaders = { 'content-type': 'application/json', 'cache-control': 'private, no-store' };
-  if (cache) {
-    const hit = await cache.match(key);
-    if (hit) return new Response(hit.body, { headers: privateHeaders });
-  }
-  let body, count = 0;
+  const published = await kvStream(env, `pool:${plan}`);
+  if (published) return new Response(published, { headers: privateHeaders });
   try {
-    const clusters = await leanPoolRows(env);
-    const notes = await notesForStories(env, clusters.map((story) => story.story_id), POOL_NOTE_COLUMNS);
-    const { items, vectors } = leanPool(clusters, notes);
-    count = items.length;
-    body = JSON.stringify({ plan, gen: Math.floor(Date.now() / 1000), items, vectors });
+    const body = await swrText(req, ctx, `pool/v3/${plan}`, POOL_LIMITS.cacheSeconds, () => buildPoolBody(env, plan));
+    return new Response(body, { headers: privateHeaders });
   } catch (error) {
     console.error('pool: could not build the story pool:', error?.message || error);
     return json({ error: 'Your briefing is refreshing. Please try again in a minute.' }, 503);
   }
-  // An empty pool is never cached, so the first good refresh shows up immediately.
-  if (cache && count) {
-    try {
-      await cache.put(key, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${POOL_LIMITS.cacheSeconds}` } }));
-    } catch (error) { console.warn('pool: cache write skipped:', error?.message); }
-  }
-  return new Response(body, { headers: privateHeaders });
 }
 
 const hourIn = (zone, now) => {
@@ -182,24 +181,35 @@ export function rankEdition(stories, notes, profile, watchlist, recentlyShown, p
 // ---------- /api/brief: the Featured 15 Minutes brief, composed for this reader right now ----------
 // The expensive part (reading the story pool from Supabase) is shared: it is cached at the edge for 10 minutes for everyone, so a
 // brief costs one cheap in-memory ranking per request. No account data is sent anywhere except Supabase, and no AI call is made here.
-const BRIEF_POOL_SECONDS = 600;
-async function loadBriefPool(req, env, now) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const key = new Request(new URL('/__cache/brief-pool/v1', req.url).toString());
-  if (cache) {
-    const hit = await cache.match(key);
-    if (hit) { const cached = await hit.json(); return { clusters: cached.clusters, notes: new Map(cached.notes) }; }
-  }
-  const pool = await poolForEditions(env, now);
-  if (cache && pool.clusters.length) {
-    try {
-      await cache.put(key, new Response(JSON.stringify({ clusters: pool.clusters, notes: [...pool.notes] }), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${BRIEF_POOL_SECONDS}` } }));
-    } catch (error) { console.warn('brief: cache write skipped:', error?.message); }
-  }
-  return pool;
+const BRIEF_POOL_SECONDS = 1800;     // edge cache; the stale copy outlives it, and the ingest job can publish a fresh one to KV
+const BRIEF_MEMO_SECONDS = 120;      // parsed copy kept inside this Worker instance: megabytes of JSON are parsed once, not once per visitor
+const BRIEF_POOL = { rows: 400, videoRows: 60 };   // the brief only needs the best recent groups; the READ pool keeps the long tail
+
+async function poolForBrief(env, now = new Date()) {
+  const clusters = await leanPoolRows(env, now, BRIEF_POOL);
+  const notes = await notesForStories(env, clusters.map((story) => story.story_id));
+  // Vectors are rounded to 3 decimals (the same as the READ pool): ranking is unchanged, the data is about half the size.
+  return { clusters: clusters.map((c) => (Array.isArray(c.embedding) ? { ...c, embedding: roundVector(c.embedding) } : c)), notes };
 }
 
-async function serveBrief(req, env, context, url) {
+// The finished brief pool as text. Exported for scripts/publish-artifacts.mjs.
+export async function buildBriefPoolBody(env, now = new Date()) {
+  const pool = await poolForBrief(env, now);
+  return { body: JSON.stringify({ clusters: pool.clusters, notes: [...pool.notes] }), cache: pool.clusters.length > 0 };
+}
+
+async function loadBriefPool(req, env, ctx, now) {
+  const hot = memoGet('brief-pool');
+  if (hot) return hot;
+  let parsed = await kvJson(env, 'briefpool');
+  if (!parsed?.clusters?.length) {
+    const text = await swrText(req, ctx, 'brief-pool/v2', BRIEF_POOL_SECONDS, () => buildBriefPoolBody(env, now));
+    parsed = JSON.parse(text);
+  }
+  return memoSet('brief-pool', { clusters: parsed.clusters, notes: new Map(parsed.notes) }, BRIEF_MEMO_SECONDS);
+}
+
+async function serveBrief(req, env, context, url, ctx) {
   const now = new Date();
   const wanted = Number(url.searchParams.get('minutes') || 15);
   const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
@@ -207,7 +217,7 @@ async function serveBrief(req, env, context, url) {
   let pool, profiles, watchlist, feedback, previous;
   try {
     [pool, profiles, watchlist, feedback, previous] = await Promise.all([
-      loadBriefPool(req, env, now),
+      loadBriefPool(req, env, ctx, now),
       profileRows(env, `user_id=eq.${uid}&limit=1`),
       rows(env, `/rest/v1/watchlists?user_id=eq.${uid}&select=kind,term&limit=50`),
       rows(env, `/rest/v1/feedback?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=story_id,signal,source&limit=500`),
@@ -227,12 +237,46 @@ async function serveBrief(req, env, context, url) {
     profile: { ...profile, muted_sources: [...(profile.muted_sources || []), ...mutedSources] },
     watchlist, recentlyShown: previous.flatMap((e) => (e.items || []).map((i) => i.story_id)).filter(Boolean),
     minutes, mode, now: now.getTime(),
+    filters: {
+      threads: (url.searchParams.get('threads') || '').split('|').map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 6),
+      confirmed: url.searchParams.get('confirmed') === '1', watch: url.searchParams.get('watch') === '1',
+    },
   });
   const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
   return json({ brief, setup_complete: complete, generated_at: now.toISOString() });
 }
 
-export async function handleBriefingRequest(req, env) {
+const WRITE_LIMITS = { '/api/feedback': 90, '/api/watchlist': 20, '/api/profile': 15, '/api/brief/event': 40, '/api/edition/event': 20, '/api/usage': 120 };
+
+// ---------- /api/usage: which features are used (counters, not logs) ----------
+// One row per person, day, feature and action (see supabase/017_launch_hardening.sql), so a thousand people cost a few thousand tiny rows, not millions.
+export const USAGE_FEATURES = ['brief', 'read', 'watch', 'settings', 'account', 'home'];
+export const USAGE_ACTIONS = ['open', 'item_done', 'item_skipped', 'item_undone', 'brief_completed', 'original_opened', 'focus_started', 'listen_started', 'filter_used',
+  'length_changed', 'like', 'not_useful', 'save', 'hide', 'play', 'search', 'settings_changed', 'paywall_seen', 'checkout_started'];
+let usageWarned = false;
+async function recordUsage(req, env, context) {
+  let body;
+  try { body = await req.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }
+  // One request can carry a whole visit's counters: { events: [{ feature, action, n }, ...] } (at most 10). The single form { feature, action } still works.
+  const list = Array.isArray(body?.events) ? body.events.slice(0, 10) : [body];
+  const clean = [];
+  for (const e of list) {
+    if (!USAGE_FEATURES.includes(e?.feature) || !USAGE_ACTIONS.includes(e?.action)) return json({ error: 'unknown feature or action' }, 400);
+    clean.push({ feature: e.feature, action: e.action, n: Math.max(1, Math.min(500, Math.floor(Number(e.n) || 1))) });
+  }
+  if (!clean.length) return json({ error: 'nothing to record' }, 400);
+  try {
+    await Promise.all(clean.map((e) => rows(env, '/rest/v1/rpc/bump_usage', { method: 'POST',
+      body: JSON.stringify({ p_user_id: context.user.id, p_feature: e.feature, p_action: e.action, p_n: e.n }) })));
+  } catch (error) {
+    // The counters need supabase/017_launch_hardening.sql. Until it has been run, usage pings are quietly dropped: nothing else depends on them.
+    if (!usageWarned) { usageWarned = true; console.warn('usage: bump_usage is unavailable (run supabase/017_launch_hardening.sql):', error?.message || error); }
+    return json({ ok: true, recorded: false });
+  }
+  return json({ ok: true, recorded: true });
+}
+
+export async function handleBriefingRequest(req, env, ctx) {
   const url = new URL(req.url);
   const missing = missingSupabaseConfig(env);
   if (missing.length) {
@@ -242,7 +286,12 @@ export async function handleBriefingRequest(req, env) {
   }
   const context = await requireReader(req, env);
   if (context.response) return context.response;
-  if (url.pathname === '/api/pool' && req.method === 'GET') return await servePool(req, env, context.plan);
+  // Best-effort per-person limit on everything that writes, so a script on a free-trial account cannot fill the database.
+  if (req.method !== 'GET' && !allowAction(`${context.user.id}:${url.pathname}`, WRITE_LIMITS[url.pathname] || 60)) {
+    return json({ error: 'Too many requests. Please slow down for a minute.' }, 429);
+  }
+  if (url.pathname === '/api/pool' && req.method === 'GET') return await servePool(req, env, context.plan, ctx);
+  if (url.pathname === '/api/usage' && req.method === 'POST') return await recordUsage(req, env, context);
   if (url.pathname === '/api/edition/latest' && req.method === 'GET') {
     const editions = await rows(env,
       `/rest/v1/editions?user_id=eq.${encodeURIComponent(context.user.id)}&select=slot_key,kind,plan,local_date,local_slot,items,safely_ignore,created_at,opened_at&order=created_at.desc&limit=1`);
@@ -335,7 +384,7 @@ export async function handleBriefingRequest(req, env) {
     });
     return json({ profile });
   }
-  if (url.pathname === '/api/brief' && req.method === 'GET') return await serveBrief(req, env, context, url);
+  if (url.pathname === '/api/brief' && req.method === 'GET') return await serveBrief(req, env, context, url, ctx);
   if (url.pathname === '/api/brief/event' && req.method === 'POST') {
     let body;
     try { body = await req.json(); } catch { return json({ error: 'invalid JSON body' }, 400); }

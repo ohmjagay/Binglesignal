@@ -61,7 +61,7 @@ test('One plan, $5 a month in US dollars: no rupees, GST, UPI, Razorpay or yearl
   assert.match(app.page, /\$<\/span><b>5<\/b>/);
   assert.match(app.page, /data-plan="lite"/);
   assert.match(app.page, /Subscribe · \$5\/month/);
-  assert.match(app.page, /READ: a clear summary of every story/);
+  assert.match(app.page, /READ: a clear AI summary of every story/);
   assert.doesNotMatch(app.page, /₹|rupee|GST|GSTIN|UPI|Razorpay|India|data-currency|Yearly|Choose Pro|Choose Lite|data-int=/i);
   assert.match(app.banner, /Free trial/);
 });

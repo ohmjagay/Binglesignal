@@ -28,8 +28,13 @@ jobs:
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then echo "Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE secrets first"; exit 1; fi
+          # The backup contains emails and password hashes and is stored where other GitHub users can download it: it is protected only by this passphrase.
+          if [ "${#PASS}" -lt 24 ]; then echo "BACKUP_PASSPHRASE is too short: use at least 24 random characters (a password manager can generate one)"; exit 1; fi
           pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth -Fc -f backup.dump
-          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:PASS -in backup.dump -out "backup-$(date -u +%F).dump.enc"
+          # -iter 600000 makes guessing the passphrase far slower for anyone who downloads the file. To open a backup made after this change:
+          #   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass pass:YOUR_PASSPHRASE -in backup-YYYY-MM-DD.dump.enc -out backup.dump
+          # (older backups were made without -iter: leave it out for those.)
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:PASS -in backup.dump -out "backup-$(date -u +%F).dump.enc"
           rm backup.dump
           ls -lh backup-*.enc
 

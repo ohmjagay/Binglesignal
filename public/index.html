@@ -29,6 +29,8 @@
 <link rel="preload" href="/fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/brief.css">
 <script src="/config.js"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://binglesignal.com/#org","name":"BingleSignal","url":"https://binglesignal.com/","logo":"https://binglesignal.com/icons/icon-512.png","email":"support@binglesignal.com","sameAs":["https://www.linkedin.com/company/binglesignal/"]},{"@type":"WebSite","@id":"https://binglesignal.com/#site","url":"https://binglesignal.com/","name":"BingleSignal","description":"A personalised 15-minute executive briefing for professionals.","publisher":{"@id":"https://binglesignal.com/#org"}}]}</script>
 </head>
@@ -41,13 +43,21 @@
 <button class="tgl" id="tgl" type="button" aria-label="Switch to light mode" title="Light or dark">☀</button>
 </div></header>
 <main class="wrap" id="main">
-<section class="hero"><div>
+<section class="lp-hero"><div class="hero"><div>
 <div class="eyebrow"><span id="gm">Good day</span> · <span id="dt"></span><span id="ed"></span></div>
-<h1 class="serif">Your 15-minute Executive Briefing.</h1>
-<p class="tag">Personalised by your interests and region, refreshed several times a day. Every story links to its original source.</p>
+<h1 class="serif">The executive briefing that ends.</h1>
+<p class="tag">Tell BingleSignal your role and the decisions you make. It reads the news, ranks it for you and hands back a brief that fits 5, 15 or 30 minutes. Every story links to its original source.</p>
 <p class="tag tg" id="tg"></p>
 <div class="cta" id="cta"></div>
-</div></section>
+</div></div>
+<aside class="lp-pre" aria-label="Example of a brief"><div class="lp-pre-head"><span data-ic="clock" data-size="16"></span><span>Example brief</span><div class="seg" role="group" aria-label="Example length"><button type="button" data-lp="5" aria-pressed="false">5 min</button><button type="button" data-lp="15" aria-pressed="true">15 min</button><button type="button" data-lp="30" aria-pressed="false">30 min</button></div></div>
+<div class="lp-pre-body"><div class="lp-ring" id="lp-ring" role="img" aria-label="Time ring of an example brief"></div><ol class="lp-list" id="lp-list"></ol></div>
+<p class="lp-pre-foot">An illustration with sample stories. Your brief is built from today’s news, your role and your decisions.</p></aside></section>
+<section class="lp-trust" aria-label="Why BingleSignal">
+<div><span data-ic="clock" data-size="20"></span><span><b>Finite by design</b>A brief with an end, sized to the time you have.</span></div>
+<div><span data-ic="target" data-size="20"></span><span><b>Ranked for your role</b>Your decisions, region and watchlist shape every pick.</span></div>
+<div><span data-ic="shieldCheck" data-size="20"></span><span><b>Original sources</b>Every story links straight to the publisher.</span></div>
+<div><span data-ic="lock" data-size="20"></span><span><b>Quiet and private</b>No ads or sponsored stories inside your briefing.</span></div></section>
 <div class="grid"><div id="feed">
 <article class="card story" id="st" hidden></article>
 <div class="mkm" id="mkm" hidden aria-label="Markets"></div>
@@ -57,6 +67,26 @@
 <!--SEO-NEWS-->
 </div>
 <aside id="side"><div class="card tune" id="tune"></div><div class="card mk" id="mk" hidden></div></aside></div>
+<section class="lp" aria-label="About BingleSignal">
+<div><h2 class="serif">How it works</h2><p class="lede">Three steps, then it runs itself. You decide how much time you have; BingleSignal decides what earns a place in it.</p>
+<div class="lp-steps"><div class="lp-step"><span data-ic="target" data-size="26"></span><h3>Tell us what you decide</h3><p>Your role, the calls you make, where you are and who you follow. Takes about a minute and you can change it any time.</p></div>
+<div class="lp-step"><span data-ic="layers" data-size="26"></span><h3>We read, rank and summarise</h3><p>Stories from hundreds of sources are grouped by event, checked for corroboration, ranked for you and summarised with a note on why each one matters.</p></div>
+<div class="lp-step"><span data-ic="checkCircle" data-size="26"></span><h3>You finish your brief</h3><p>Pick 5, 15 or 30 minutes. Mark stories done, skip any to get its time back, and finish with nothing left on the pile.</p></div></div></div>
+<div><h2 class="serif">Built for people who decide</h2><div class="lp-feats">
+<div class="lp-feat th-top"><span class="tile" data-ic="clock" data-size="22"></span><h3>Featured brief</h3><p>A finite executive briefing with a time ring, a bottom line for the next 60 seconds, a Focus mode and keyboard shortcuts.</p></div>
+<div class="lp-feat th-ai"><span class="tile" data-ic="newspaper" data-size="22"></span><h3>Read</h3><p>Your ranked reading list with search, topic filters, related stories folded together and a summary for every story.</p></div>
+<div class="lp-feat th-pol"><span class="tile" data-ic="play" data-size="22"></span><h3>Watch</h3><p>The best talks, interviews and analysis for your interests, with a note on what each video covers and why it matters.</p></div>
+<div class="lp-feat th-mkt"><span class="tile" data-ic="eye" data-size="22"></span><h3>Watchlist</h3><p>Follow companies, people, regulators and keywords. Anything that mentions them moves to the top of your brief.</p></div>
+<div class="lp-feat th-sci"><span class="tile" data-ic="thumbUp" data-size="22"></span><h3>It learns from you</h3><p>Every like, skip, save and hide teaches your ranking. Say “not useful” once and it listens.</p></div>
+<div class="lp-feat th-cyber"><span class="tile" data-ic="shieldCheck" data-size="22"></span><h3>Trust built in</h3><p>Confirmed-by-several-outlets labels, an honest “Breaking” tag, original links and a clear note when only one source has the story.</p></div></div></div>
+<div class="lp-price"><div><h2 class="serif">One plan. $<span data-price>5</span> a month.</h2><ul><li><span data-ic="check" data-size="16"></span>7-day free trial, no card needed</li><li><span data-ic="check" data-size="16"></span>Featured brief, Read and Watch</li><li><span data-ic="check" data-size="16"></span>Cancel any time</li></ul></div><a class="btn fill" href="/pricing">See pricing</a></div>
+<div><h2 class="serif">Questions</h2><div class="lp-faq">
+<details><summary>Is the AI making things up?<span data-ic="chevronDown" data-size="18"></span></summary><p>Summaries are AI-assisted and written from the original reporting. Each story shows how many outlets confirm it and links to the original, so you can check anything that matters before acting on it.</p></details>
+<details><summary>How is my brief different from a news feed?<span data-ic="chevronDown" data-size="18"></span></summary><p>A feed never ends. Your brief is sized to the time you pick, ranked for your role and decisions, and finishes when you do.</p></details>
+<details><summary>What does it cost, and can I cancel?<span data-ic="chevronDown" data-size="18"></span></summary><p>New accounts get a 7-day free trial with no card. After that it is $<span data-price>5</span> a month through PayPal, and you can cancel in one click from your account.</p></details>
+<details><summary>Who sees what I read?<span data-ic="chevronDown" data-size="18"></span></summary><p>Your reading choices are used to rank your own brief. There are no ads or sponsored stories inside it. You can delete your account and data from the Account page at any time.</p></details></div></div>
+<div class="lp-cta"><h2 class="serif">Your next brief takes 5, 15 or 30 minutes.</h2><div class="cta" id="lp-cta"></div></div>
+</section>
 </main>
 </div>
 <div id="app" hidden></div>
@@ -65,6 +95,7 @@
 <footer><div class="wrap foot" id="foot"></div></footer>
 <noscript><p style="padding:24px">BingleSignal needs JavaScript to build your personal briefing. The latest headlines are listed on this page.</p></noscript>
 <script type="module" src="/home.js"></script>
+<script type="module" src="/landing.js"></script>
 <script type="module" src="/premium.js"></script>
 <script type="module" src="/chrome.js"></script>
 </body>

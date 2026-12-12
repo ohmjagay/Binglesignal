@@ -8,21 +8,24 @@ keep_vars = true
 
 [assets]
 directory = "./public"
-# ASSETS lets the Worker read the site's own files. It is used to write today's top headlines into the homepage HTML (so Google and WhatsApp can read them)
-# and to show the friendly 404 page. If the homepage ever misbehaves, change run_worker_first to ["/api/*"] and redeploy: the site then works exactly as before.
+# ASSETS lets the Worker read the site's own files (the friendly 404 page, and the optional headline pre-render below).
+# LAUNCH SETTING: only /api/* runs the Worker. Every page, script, style and image is served by Cloudflare as a static file, which is FREE and does not count
+# against the Worker's 100,000-requests-a-day limit. A busy day (or a Worker problem) can therefore never take the homepage down.
+# To bring back the headline pre-render for search engines later (it costs one Worker request per homepage visit, so wait for Workers Paid),
+# change the run_worker_first line below to ["/api/*", "/"] and redeploy.
 binding = "ASSETS"
 # Any address that does not exist shows public/404.html (a friendly "Page not found" page) instead of a blank error.
 not_found_handling = "404-page"
-run_worker_first = ["/api/*", "/"]
+run_worker_first = ["/api/*"]
 
 [ai]
 binding = "AI"
 
 [triggers]
-# JOB_CRON = '* * * * *' in worker/src/email-beta.js drives email job processing; keep this trigger aligned.
-# The email beta is paused with EMAIL_BETA_ENABLED=false, which turns the email jobs on these triggers into instant no-ops.
 # Only the */15 trigger does real work today: it composes due daily editions and runs lifecycle jobs.
-crons = ["0 */6 * * *", "* * * * *", "*/15 * * * *"]
+# The email beta is paused (EMAIL_BETA_ENABLED=false). Its two triggers were instant no-ops that still cost 1,440 Worker runs a day and two of the five free
+# cron slots, so they are switched off. To bring the email beta back, add them again: "0 */6 * * *" and "* * * * *" (JOB_CRON = '* * * * *' in worker/src/email-beta.js).
+crons = ["*/15 * * * *"]
 
 [[durable_objects.bindings]]
 name = "EMAIL_AI_BUDGET"

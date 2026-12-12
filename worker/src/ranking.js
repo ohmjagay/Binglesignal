@@ -156,6 +156,7 @@ function candidate(cluster, notes, user, now) {
     vector: Array.isArray(cluster.embedding) && cluster.embedding.length ? cluster.embedding : (Array.isArray(rep.embedding) ? rep.embedding : null),
     text: `${note.headline || rep.t} ${note.summary || ''}`,
     isVideo: !!rep.v,
+    outlets: [...new Set(sources.map((s) => s.s).filter(Boolean))].slice(0, 4),
   };
 }
 
@@ -192,8 +193,11 @@ function scoreCandidate(c, user, mode, stats) {
 
   // ---- impact, freshness, location, trust, watchlist, novelty, feedback
   const corroboration = clamp(Math.log2(c.n + 1) / 3);
-  const breaking = c.n >= 3 && c.ageH <= 6;
-  const impact = clamp(0.45 * (TIER_WEIGHT[c.tier] || 0.45) + 0.40 * corroboration + (breaking ? 0.15 : 0) + (c.tier === 1 ? 0.1 : 0));
+  // "Breaking" must mean breaking: widely reported within the last 90 minutes, or confirmed by an official/wire source within 3 hours.
+  // The same story a few hours later is "Developing". (It used to be 3 sources inside 6 hours, so most of a brief was "Breaking".)
+  const breaking = (c.n >= 3 && c.ageH <= 1.5) || (c.tier === 1 && c.n >= 2 && c.ageH <= 3);
+  const developing = !breaking && c.n >= 3 && c.ageH <= 6;
+  const impact = clamp(0.45 * (TIER_WEIGHT[c.tier] || 0.45) + 0.40 * corroboration + (breaking ? 0.15 : developing ? 0.07 : 0) + (c.tier === 1 ? 0.1 : 0));
   const fresh = clamp(2 ** (-c.ageH / mode.halfLifeH) + (user.lastBriefAt && c.published > user.lastBriefAt ? 0.15 : 0));
   const place = user.places.find((p) => p.rx.test(c.text));
   const storyRegion = (c.rep.g || [])[0];
@@ -212,7 +216,7 @@ function scoreCandidate(c, user, mode, stats) {
   if (c.tier === 1) reasons.push('Official or wire source');
   else if (c.n >= 3) reasons.push(`${c.n} independent outlets`);
   if (c.ageH < 1) reasons.push('Under an hour old'); else if (c.ageH < 24) reasons.push(`${Math.round(c.ageH)}h old`);
-  return { ...c, score, fit, impact, fresh, local, trust, watch, place, decisionLabel, breaking, reasons };
+  return { ...c, score, fit, impact, fresh, local, trust, watch, place, decisionLabel, decision, breaking, developing, reasons };
 }
 
 function whyForReader(c, user) {
@@ -223,10 +227,13 @@ function whyForReader(c, user) {
   return clip(lead + text, 280);
 }
 
-const kindOf = (c, rank) => (c.watch.length ? 'watchlist' : c.place ? 'local' : c.breaking ? 'breaking' : c.tier === 1 ? 'official' : rank === 0 ? 'top' : 'context');
+const kindOf = (c, rank) => (c.watch.length ? 'watchlist' : c.place ? 'local' : c.breaking ? 'breaking' : c.developing ? 'developing' : c.tier === 1 ? 'official' : rank === 0 ? 'top' : 'context');
+// How much is at stake for THIS reader: on their watchlist, close to a decision they make, or an official/wire story with real impact.
+const stakesOf = (c) => (c.watch.length || c.decision >= 0.5 || (c.tier === 1 && c.impact >= 0.6) ? 'high' : c.impact >= 0.45 || c.decision >= 0.25 ? 'medium' : 'low');
+const confidenceOf = (c) => (c.tier === 1 || c.n >= 3 ? 'confirmed' : c.n === 2 ? 'reported' : 'single');
 
 // ---------- the brief ----------
-export function composeBrief({ clusters = [], notes = new Map(), profile = {}, watchlist = [], recentlyShown = [], minutes = 15, mode = 'evening', now = Date.now() } = {}) {
+export function composeBrief({ clusters = [], notes = new Map(), profile = {}, watchlist = [], recentlyShown = [], minutes = 15, mode = 'evening', now = Date.now(), filters = {} } = {}) {
   const budget = Math.round(clamp(Number(minutes) || 15, 3, 60) * 60);
   const modeConfig = MODES[mode] || MODES.evening;
   const user = buildUser(profile, watchlist, recentlyShown);
@@ -242,9 +249,17 @@ export function composeBrief({ clusters = [], notes = new Map(), profile = {}, w
   }
   scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 
+  // The reader's own filters for this brief (not saved): only some threads, only confirmed stories, only their watchlist.
+  // available_threads always counts the WHOLE scored pool, so the filter chips stay the same while a filter is on.
+  const availableThreads = [];
+  for (const c of scored) { const label = threadOf(c.categories); const t = availableThreads.find((x) => x.label === label) || availableThreads[availableThreads.push({ label, count: 0 }) - 1]; t.count++; }
+  const wantThreads = new Set((Array.isArray(filters.threads) ? filters.threads : []).filter(Boolean));
+  const kept = scored.filter((c) => (!wantThreads.size || wantThreads.has(threadOf(c.categories))) && (!filters.confirmed || c.n >= 2 || c.tier === 1) && (!filters.watch || c.watch.length));
+  stats.filtered = scored.length - kept.length;
+
   // 3: collapse near-duplicates (same event reported in two clusters)
   const unique = [];
-  for (const c of scored) {
+  for (const c of kept) {
     const same = unique.some((u) => (c.vector && u.vector && cosine(c.vector, u.vector) >= 0.92) || lower(u.headline).replace(/\W+/g, ' ') === lower(c.headline).replace(/\W+/g, ' '));
     if (same) stats.duplicates++; else unique.push(c);
   }
@@ -255,7 +270,7 @@ export function composeBrief({ clusters = [], notes = new Map(), profile = {}, w
   const maxItems = maxItemsFor(budget / 60);
   const picked = [];
   const pool = unique.map((c) => ({ ...c, why_it_matters: whyForReader(c, user) }));
-  const seconds = (c) => readSeconds({ summary: c.summary, why_it_matters: c.why_it_matters, do_next: c.note.do_next, v: c.isVideo }, user.depth) + (picked.length === 0 ? 20 : 0);
+  const seconds = (c) => readSeconds({ summary: c.summary, why_it_matters: c.why_it_matters, do_next: c.note.do_next, v: c.isVideo }, user.depth);
   // watchlist hits first (at most three, and only if they are worth the time)
   for (const c of pool.filter((x) => x.watch.length && x.score >= 0.25).slice(0, 3)) {
     const t = seconds(c);
@@ -285,13 +300,14 @@ export function composeBrief({ clusters = [], notes = new Map(), profile = {}, w
   // 5: shape the answer
   const items = picked.map((c, index) => {
     const thread = threadOf(c.categories);
-    const secs = readSeconds({ summary: c.summary, why_it_matters: c.why_it_matters, do_next: c.note.do_next, v: c.isVideo }, user.depth) + (index === 0 ? 20 : 0);
+    const secs = readSeconds({ summary: c.summary, why_it_matters: c.why_it_matters, do_next: c.note.do_next, v: c.isVideo }, user.depth);
     return {
       ...c.rep, c: c.id, n: c.n, source_count: c.n, source_tier: c.tier,
       headline: c.headline, summary: c.summary, why_it_matters: c.why_it_matters, do_next: c.note.do_next || '',
       why_ranked_here: c.reasons.slice(0, 2).join(' · ') || `${c.n} source${c.n === 1 ? '' : 's'}; recent and not shown in your latest briefs.`,
       rank: index + 1, seconds: secs, thread, kind: kindOf(c, index), score: Math.round(c.score * 100),
       confirmed: c.n >= 2 || c.tier === 1, reasons: c.reasons.slice(0, 4),
+      age_min: Math.round(c.ageH * 60), is_new: !user.recent.has(c.id), confidence: confidenceOf(c), stakes: stakesOf(c), outlets: c.outlets,
     };
   });
   const used = items.reduce((sum, i) => sum + i.seconds, 0) + (items.length ? reserve : 0);
@@ -303,7 +319,7 @@ export function composeBrief({ clusters = [], notes = new Map(), profile = {}, w
   return {
     mode, mode_label: modeConfig.label, minutes: budget / 60, audience: user.audience,
     bottom_line: items.slice(0, 3).map((i) => ({ thread: i.thread, text: clip(i.headline, 110), why: clip(i.why_it_matters, 150) })),
-    items, threads,
+    items, threads, available_threads: availableThreads, filters: { threads: [...wantThreads], confirmed: !!filters.confirmed, watch: !!filters.watch },
     budget: { total_seconds: budget, used_seconds: Math.min(budget, used), spare_seconds: Math.max(0, budget - used), reserved_seconds: items.length ? reserve : 0 },
     cut: stats,
     later: pool.filter((c) => !c.picked).slice(0, 5).map((c) => ({ story_id: c.id, headline: clip(c.headline, 120), reason: 'Good, but there was no time left in this brief.' })),

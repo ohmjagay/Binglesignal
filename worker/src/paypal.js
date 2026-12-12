@@ -154,7 +154,9 @@ export function mapPaypal(evt, sub, now = new Date()) {
       if (!paid) return { who, patch: base };
       return { who, patch: { ...base, ...next, status: 'active', cancel_at_period_end: false } };
     case 'SUSPENDED': return { who, type: 'payment.failed', patch: { ...base, ...next, status: 'past_due' } };
-    case 'CANCELLED': return { who, patch: { ...base, status: 'canceled' } };
+    // Cancelled before the first payment (during the free trial): nothing was ever charged, so the trial days must survive. index.js releases the
+    // subscription id and leaves the status alone; a paid customer who cancels keeps access until the end of the period they paid for.
+    case 'CANCELLED': return paid ? { who, patch: { ...base, status: 'canceled' } } : { who, neverPaid: true, patch: { ...base } };
     case 'EXPIRED': return { who, patch: { ...base, status: 'expired' } };
     default: return null;   // APPROVAL_PENDING / APPROVED: nothing to do yet
   }

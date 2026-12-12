@@ -5,3 +5,6 @@
 node_modules/
 .wrangler/
 public/pool.json
+
+# Internal strategy notes: keep them on your computer, not in the public repository
+docs/private/

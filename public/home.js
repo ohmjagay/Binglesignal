@@ -8,8 +8,9 @@ safe=u=>/^https?:\/\//i.test(u)?esc(u):'#',
 ago=d=>{const h=(Date.now()-new Date(d))/36e5;return h<1?Math.max(1,Math.round(h*60))+'m ago':h<24?Math.round(h)+'h ago':Math.round(h/24)+'d ago'},
 hash=s=>{let h=5381;for(const c of s)h=((h*33)^c.charCodeAt(0))>>>0;return h},
 short=(s,n)=>s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s,
-// Small source logo: the site's own icon (through our own server, so no third party sees your visit) over a letter badge that shows while it loads or if there is none.
-logo=a=>{const d=a.lg||(/news\.google\./.test(a.u)?'':hostOf(a.u));return `<span class="lg" aria-hidden="true">${esc((a.s||'?').trim().charAt(0).toUpperCase())}${d?`<img src="/api/logo?d=${encodeURIComponent(d)}" alt="" width="16" height="16" loading="lazy" decoding="async" data-fb>`:''}</span>`},
+// Small source badge: the first letter on a quiet tile. It used to ask our server for the publisher's icon (/api/logo), which cost the free Worker plan 10 to 25
+// requests for every new visitor. A letter costs nothing, loads instantly and never leaves the page.
+logo=a=>`<span class="lg" aria-hidden="true">${esc((a.s||'?').trim().charAt(0).toUpperCase())}</span>`,
 meta=a=>logo(a)+esc(a.s)+' · '+ago(a.d)+(a.n>1?' · '+plural(a.n,'source'):''),
 nxt=()=>{const n=new Date(),x=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),Math.floor(n.getUTCHours()/6)*6+6,7);return Math.max(1,Math.round((x-n)/36e5))},
 BASE=['startups','ai','tech','business','markets','fintech','smallbiz','cyber','policy','world','science','auto','health','climate','trending','sports','media'],
@@ -41,7 +42,7 @@ function story(e){
 ${pts.length?`<h5>What happened</h5><ul class="pts">${pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:''}
 ${a.w?`<h5>Why it matters</h5><p class="why">${esc(a.w)}</p>`:''}
 <div class="stfoot"><a class="btn fill" ${lnk(a)}>Read the full story at ${esc(a.s)} ↗</a>${shareHTML(a.t,a.u)}</div>
-<p class="upsell">${signedIn?'<a class="link" href="#/me/read">Open my briefing →</a>':'This is one free summary a day. Want every story summarised and ranked for you? <button class="link" type="button" data-start>Start your 7-day free trial</button>'}</p>`}
+<p class="upsell">${signedIn?'<a class="link" href="#/me/brief">Open my brief →</a>':'This is one free summary a day. Want every story summarised and ranked for you? <button class="link" type="button" data-start>Start your 7-day free trial</button>'}</p>`}
 
 // One interest chip. A picked interest shows its rank and a clear "move up" arrow; the first one is marked as the top pick.
 const chip=(id,i)=>i<0?`<button class="chip" data-i="${id}" aria-pressed="false">${esc(LBL[id])}</button>`
@@ -58,7 +59,7 @@ function tuneUI(pct,shown,T){
 
 function cta(){
  const signedIn=!!window.BSAuth?.has?.();
- $('#cta').innerHTML=signedIn?'<a class="btn fill" href="#/me/read">Open my briefing</a><button class="btn pz" type="button" id="pz">Personalise</button>'
+ $('#cta').innerHTML=signedIn?'<a class="btn fill" href="#/me/brief">Open my brief</a><button class="btn pz" type="button" id="pz">Personalise</button>'
   :'<button class="btn fill" type="button" data-start>Start free</button><a class="btn hide-sm" href="/pricing">See pricing</a><button class="btn pz" type="button" id="pz">Personalise</button><span class="mu">7 days free · no card needed · cancel any time</span>'}
 
 function render(){
