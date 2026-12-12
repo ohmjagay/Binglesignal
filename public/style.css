@@ -58,8 +58,10 @@ aside{display:grid;gap:18px;align-content:start;min-width:0}aside .mk{position:s
 .row{display:flex;gap:16px;padding:15px 0;border-bottom:1px solid var(--ln)}.row:first-child{padding-top:0}.row:last-child{border:0;padding-bottom:0}
 .row img{width:128px;height:88px;object-fit:cover;border-radius:10px;flex:none}
 .row h4{font-size:18.5px;line-height:1.3;margin-bottom:4px}.row:hover h4{color:var(--gd)}.row p{color:var(--t2);font-size:15px;margin-bottom:5px}
-.lg{position:relative;display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border-radius:4px;background:var(--s2);border:1px solid var(--ln);color:var(--gd);font:700 9px/1 var(--ff);vertical-align:-3px;overflow:hidden;flex:none}
-.lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;border-radius:3px}
+.lg{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:6px;background:var(--s2);border:1px solid var(--ln);color:var(--gd);font:700 10px/1 var(--ff);overflow:hidden}
+.lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:2px;background:#fff}
+/* icon and name are one flex group, so they share a centre line wherever the source line is used */
+.by{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;margin-right:.4em;vertical-align:middle}.by b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--t2)}
 #pg{margin:34px 0;text-align:center}#pg .meter{max-width:420px;margin:0 auto 14px}.done{color:var(--ok);border-color:var(--okb)}
 .tune{position:relative}.tune h3{font-size:25px}.tune label{display:block;margin:18px 0 2px;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
 .tune input{width:100%;margin-top:8px;padding:11px 14px;background:var(--inp);border:1px solid var(--ln);border-radius:10px}
@@ -306,3 +308,16 @@ h2,h3{font-weight:580;letter-spacing:-.012em;line-height:1.2}
 .chip.pick:has(input:checked)::before{content:"✓";font-weight:700}
 .b15-hint{display:block;min-height:20px;margin-top:6px;font-size:13.5px;color:var(--mu)}
 .b15-hint .link{display:inline;min-height:0;padding:0;font-size:inherit;text-decoration:underline;background:none;border:0;color:var(--gdt);cursor:pointer}
+
+/* Top story card: headline, source, then the AI brief in its own panel. */
+#st.story{padding:clamp(20px,3vw,32px);border-radius:26px;border-color:color-mix(in srgb,var(--gd) 40%,var(--ln));background:radial-gradient(70% 110% at 0% 0%,color-mix(in srgb,var(--gd) 10%,transparent),transparent 62%),var(--s1)}
+.ts-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.ts-tag{padding:4px 10px;border-radius:99px;background:var(--s2);border:1px solid var(--ln);color:var(--t2);font-size:12.5px;font-weight:600}
+.ts-ai{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:6px 12px 6px 10px;border-radius:99px;color:var(--gdt);font:650 12.5px/1 var(--ff);background:linear-gradient(135deg,color-mix(in srgb,var(--gd) 28%,transparent),color-mix(in srgb,var(--gd) 8%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gd) 45%,transparent)}
+#st h2{margin:14px 0 10px;font-size:clamp(28px,3.4vw,42px);line-height:1.1;letter-spacing:-.015em;text-wrap:balance}
+.ts-brief{margin:18px 0;padding:18px 20px 14px;border-radius:18px;border:1px solid var(--ln);border-left:3px solid var(--gd);background:color-mix(in srgb,var(--s2) 75%,transparent)}
+.ts-lead{font-size:clamp(18px,1vw + 14px,21px);line-height:1.5;color:var(--tx);max-width:62ch}
+.ts-brief .pts{margin:12px 0 0;padding-left:20px;color:var(--t1);line-height:1.55;max-width:66ch}
+.ts-why{margin-top:14px;padding-top:12px;border-top:1px dashed var(--ln);color:var(--t2);font-size:15px;line-height:1.55;max-width:66ch}.ts-why b{display:block;margin-bottom:2px;color:var(--gdt);font-size:12.5px}
+.ts-wait i{display:block;height:11px;margin-bottom:9px;border-radius:6px;background:color-mix(in srgb,var(--gd) 16%,var(--s2))}.ts-wait i:nth-child(2){width:86%}.ts-wait i:nth-child(3){width:58%}
+.ts-wait p{margin-top:12px;color:var(--mu);font-size:14.5px}.ts-note{margin-top:12px;color:var(--mu);font-size:12px}

@@ -571,7 +571,7 @@ export function razorpayMode(env) {
 
 // ---------- public teaser: headlines only, cached for 5 minutes ----------
 // Replaces the static public/feed.json file as the homepage source, so it can never go stale or break on a Git merge.
-export function teaserItems(clusters, limit = 30) {
+export function teaserItems(clusters, limit = 30, perTopic = 0) {
   const items = [];
   for (const cluster of Array.isArray(clusters) ? clusters : []) {
     // Every saved story is cleaned first: junk removed, the real country worked out, one headline style (see story-quality.js).
@@ -596,7 +596,23 @@ export function teaserItems(clusters, limit = 30) {
     });
   }
   const best = items.sort((a, b) => b.score - a.score).map((x) => x.item);
-  return dropRepeats(best).slice(0, limit);      // the same story from two clusters appears once
+  return addTopicCoverage(dropRepeats(best), limit, perTopic);      // the same story from two clusters appears once
+}
+
+// The best `limit` stories overall, plus up to `perTopic` for every topic that would otherwise be missing or thin.
+// Without this, a reader whose first interest is "Founder & Startups" could only be shown the global top 30, so every account got the same top story.
+export function addTopicCoverage(ranked, limit, perTopic = 0) {
+  const out = ranked.slice(0, limit);
+  if (!(perTopic > 0)) return out;
+  const have = new Map();
+  for (const item of out) { const t = (item.k || [])[0]; if (t) have.set(t, (have.get(t) || 0) + 1); }
+  for (const item of ranked.slice(limit)) {
+    const t = (item.k || [])[0];
+    if (!t || (have.get(t) || 0) >= perTopic) continue;
+    out.push(item);
+    have.set(t, (have.get(t) || 0) + 1);
+  }
+  return out.slice(0, limit * 2);
 }
 
 // Plain text only, at most `max` characters, cut at the end of a sentence where possible. Empty when there is nothing worth showing.
@@ -639,7 +655,7 @@ async function buildTeaserBody(env) {
   }
   const response = await sb(env, `/rest/v1/story_clusters?select=story_id,stories,source_count,published_at&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc&limit=400`);
   if (!response.ok) throw new Error('teaser unavailable');
-  let items = teaserItems(await response.json());
+  let items = teaserItems(await response.json(), 30, 2);
   if (!items.length) return { body: '', cache: false };
   try { // one small extra lookup for the hover summaries; if it fails, the teaser is simply headlines, as before
     const notes = await sb(env, `/rest/v1/story_notes?select=story_id,summary,why_it_matters&story_id=in.(${items.map((item) => encodeURIComponent(item.c)).join(',')})`);
