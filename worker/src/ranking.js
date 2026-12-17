@@ -11,6 +11,7 @@
 //                 theme or publisher, and stops early rather than pad the brief with weak items (a quiet day gives a shorter brief).
 //   5. EXPLAIN    each item says why it is there, which thread it belongs to, and how long it takes. A short "bottom line" tops the brief.
 import { publisherTrust, OPT_IN_CATEGORIES } from './story-quality.js';
+import { industryBoost } from './industry.js';
 
 export const BRIEF_MINUTES = [5, 15, 30];
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
@@ -123,6 +124,7 @@ function buildUser(profile = {}, watchlist = [], recentlyShown = []) {
   const role = canonicalRole(profile.role);
   return {
     role,
+    industry: profile.industry,
     audience: AUDIENCE_OF[role] || 'executive',
     declared,
     declaredSet: new Set(declared),
@@ -187,7 +189,8 @@ function scoreCandidate(c, user, mode, stats) {
     if (s > decision) { decision = s; decisionLabel = d.label; }
   }
   const similarity = c.vector && user.vector ? 1 / (1 + Math.exp(-(cosine(c.vector, user.vector) - 0.35) * 8)) : null;
-  const fit = similarity === null ? 0.65 * interest + 0.35 * decision : 0.45 * interest + 0.30 * similarity + 0.25 * decision;
+  const baseFit = similarity === null ? 0.65 * interest + 0.35 * decision : 0.45 * interest + 0.30 * similarity + 0.25 * decision;
+  const fit = clamp(baseFit + industryBoost({ industry: user.industry }, c));
   const mustKnow = c.n >= 4 && c.tier <= 2;
   if (!watch.length && !mustKnow && fit < 0.12) { stats.off_interest++; return null; }
 

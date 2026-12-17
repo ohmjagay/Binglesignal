@@ -175,6 +175,19 @@ test('The engine is deterministic and never changes its input', () => {
   assert.equal(JSON.stringify(list), before);
 });
 
+test('Industry lens changes the top eight and an empty industry is a no-op', () => {
+  const list = [
+    ...Array.from({ length: 8 }, (_, i) => story(`g${i}`, { t: `Generic market story ${i}`, k: ['markets'], n: 4, vec: unit(i) })),
+    ...Array.from({ length: 8 }, (_, i) => story(`h${i}`, { t: `Hospital and payer report ${i}`, k: ['health'], n: 4, vec: unit(i + 8) })),
+  ];
+  const empty = run(list, { profile: { role: 'other', interests: [], industry: '' } });
+  const omitted = run(list, { profile: { role: 'other', interests: [] } });
+  const healthcare = run(list, { profile: { role: 'other', interests: [], industry: 'healthcare' } });
+  const ids = (brief) => brief.items.slice(0, 8).map((item) => item.c);
+  assert.deepEqual(ids(empty), ids(omitted));
+  assert.ok(ids(empty).filter((id, index) => id !== ids(healthcare)[index]).length >= 2);
+});
+
 test('clip shortens on a word boundary and handles empty input', () => {
   assert.equal(clip('', 10), '');
   assert.equal(clip('short', 10), 'short');

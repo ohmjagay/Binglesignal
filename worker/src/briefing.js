@@ -4,6 +4,7 @@ import { sanitizeStory } from './story-quality.js';
 import { composeBrief, ROLE_TEMPLATES, ROLE_ALIASES, DECISIONS, MODES, modeForHour, BRIEF_MINUTES, US_STATES } from './ranking.js';
 import { swrText, kvStream, kvJson, memoGet, memoSet } from './edge-cache.js';
 import { allowAction } from './local-limit.js';
+import { normalizeSlots, parseSlots, legacyFields, slotStatus, chooseSlot, safeZone } from './slots.js';
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -209,19 +210,23 @@ async function loadBriefPool(req, env, ctx, now) {
   return memoSet('brief-pool', { clusters: parsed.clusters, notes: new Map(parsed.notes) }, BRIEF_MEMO_SECONDS);
 }
 
+// The saved morning/evening times live in their own column (supabase/018_brief_slots.sql). Until that file has been run this quietly returns null and the defaults apply.
+async function loadSlotsRaw(env, uid) {
+  try { const r = await rows(env, `/rest/v1/user_profile_v2?user_id=eq.${uid}&select=brief_slots&limit=1`); return r?.[0]?.brief_slots || null; } catch { return null; }
+}
+
 async function serveBrief(req, env, context, url, ctx) {
   const now = new Date();
-  const wanted = Number(url.searchParams.get('minutes') || 15);
-  const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
   const uid = encodeURIComponent(context.user.id);
-  let pool, profiles, watchlist, feedback, previous;
+  let pool, profiles, watchlist, feedback, previous, rawSlots;
   try {
-    [pool, profiles, watchlist, feedback, previous] = await Promise.all([
+    [pool, profiles, watchlist, feedback, previous, rawSlots] = await Promise.all([
       loadBriefPool(req, env, ctx, now),
       profileRows(env, `user_id=eq.${uid}&limit=1`),
       rows(env, `/rest/v1/watchlists?user_id=eq.${uid}&select=kind,term&limit=50`),
       rows(env, `/rest/v1/feedback?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=story_id,signal,source&limit=500`),
       rows(env, `/rest/v1/editions?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=items&limit=20`),
+      loadSlotsRaw(env, uid),
     ]);
   } catch (error) {
     console.error('brief: could not load data:', error?.message || error);
@@ -231,19 +236,32 @@ async function serveBrief(req, env, context, url, ctx) {
   const hidden = new Set(feedback.filter((f) => ['dislike', 'less_like', 'skip'].includes(f.signal)).map((f) => f.story_id));
   const mutedSources = feedback.filter((f) => f.signal === 'mute_source' && f.source).map((f) => f.source);
   const requestedMode = url.searchParams.get('mode');
-  const mode = MODES[requestedMode] ? requestedMode : modeForHour(hourIn(profile.timezone, now.getTime()));
+  // Morning / evening briefs: "slot=auto" is the latest brief that has already arrived today, "slot=morning|evening" a specific one, no slot (or "now") a live brief.
+  // A slot brief is built as of that exact moment in the person's own time zone, so it does not change during the day.
+  const zone = safeZone(profile.timezone);
+  const slotList = slotStatus(normalizeSlots(rawSlots, profile), zone, now.getTime());
+  const chosen = chooseSlot(slotList, url.searchParams.get('slot'));
+  const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
+  const slotsOut = slotList.map((x) => ({ name: x.name, on: x.on, time: x.time, minutes: x.minutes, state: x.state, at: new Date(x.at).toISOString(), next_at: new Date(x.next_at).toISOString() }));
+  const slotInfo = chosen ? { name: chosen.name, time: chosen.time, minutes: chosen.minutes, at: new Date(chosen.at).toISOString(), state: chosen.state } : { name: 'now' };
+  if (chosen && chosen.state === 'upcoming' && url.searchParams.get('preview') !== '1') {
+    return json({ brief: null, pending: true, slot: slotInfo, slots: slotsOut, timezone: zone, setup_complete: complete, generated_at: now.toISOString() });
+  }
+  const wanted = Number(url.searchParams.get('minutes') || chosen?.minutes || 15);
+  const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
+  const asOf = chosen && chosen.state === 'ready' ? chosen.at : now.getTime();
+  const mode = chosen ? chosen.name : MODES[requestedMode] ? requestedMode : modeForHour(hourIn(profile.timezone, now.getTime()));
   const brief = composeBrief({
-    clusters: pool.clusters.filter((c) => !hidden.has(c.story_id)), notes: pool.notes,
+    clusters: pool.clusters.filter((c) => !hidden.has(c.story_id) && (!c.published_at || Date.parse(c.published_at) <= asOf)), notes: pool.notes,
     profile: { ...profile, muted_sources: [...(profile.muted_sources || []), ...mutedSources] },
     watchlist, recentlyShown: previous.flatMap((e) => (e.items || []).map((i) => i.story_id)).filter(Boolean),
-    minutes, mode, now: now.getTime(),
+    minutes, mode, now: asOf,
     filters: {
       threads: (url.searchParams.get('threads') || '').split('|').map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 6),
       confirmed: url.searchParams.get('confirmed') === '1', watch: url.searchParams.get('watch') === '1',
     },
   });
-  const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
-  return json({ brief, setup_complete: complete, generated_at: now.toISOString() });
+  return json({ brief, slot: slotInfo, slots: slotsOut, timezone: zone, setup_complete: complete, generated_at: now.toISOString() });
 }
 
 const WRITE_LIMITS = { '/api/feedback': 90, '/api/watchlist': 20, '/api/profile': 15, '/api/brief/event': 40, '/api/edition/event': 20, '/api/usage': 120 };
@@ -327,12 +345,13 @@ export async function handleBriefingRequest(req, env, ctx) {
     return json({ metrics: metrics[0] || { completed_editions: 0, time_saved_minutes: 0 } });
   }
   if (url.pathname === '/api/profile' && req.method === 'GET') {
-    const profiles = await profileRows(env, `user_id=eq.${encodeURIComponent(context.user.id)}&limit=1`);
-    return json({ profile: profiles[0] || {
+    const uidp = encodeURIComponent(context.user.id);
+    const [profiles, rawSlots] = await Promise.all([profileRows(env, `user_id=eq.${uidp}&limit=1`), loadSlotsRaw(env, uidp)]);
+    return json({ profile: ((p) => ({ ...p, brief_slots: normalizeSlots(rawSlots, p) }))(profiles[0] || {
       role: 'other', industry: '', region: 'US', timezone: 'America/New_York', delivery_time: '07:00',
       delivery_channel: 'app', brief_length: 10, interests: [], blocked_topics: [], muted_sources: [],
       city: '', state: '', sector: '', decisions: [], depth: 'balanced', cadence: ['morning', 'evening'], never_show: [],
-    } });
+    }) });
   }
   if (url.pathname === '/api/profile' && req.method === 'PUT') {
     let body;
@@ -363,11 +382,15 @@ export async function handleBriefingRequest(req, env, ctx) {
     if (body.depth !== undefined) { if (!['headlines', 'balanced', 'context'].includes(body.depth)) return json({ error: 'invalid depth' }, 400); extra.depth = body.depth; }
     if (body.cadence !== undefined) { if (!Array.isArray(body.cadence) || body.cadence.length > 4 || body.cadence.some((c) => !MODES[c])) return json({ error: 'invalid cadence' }, 400); extra.cadence = [...new Set(body.cadence)]; }
     if (body.never_show !== undefined) { if (!Array.isArray(body.never_show) || body.never_show.length > 30 || body.never_show.some((v) => typeof v !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(v))) return json({ error: 'invalid never_show' }, 400); extra.never_show = [...new Set(body.never_show)]; }
-    const [profile] = await rows(env, '/rest/v1/user_profile_v2?on_conflict=user_id', {
+    // Morning / evening brief times (optional for older clients; strictly validated when present).
+    let slots = null;
+    if (body.brief_slots !== undefined) { slots = parseSlots(body.brief_slots); if (!slots) return json({ error: 'invalid brief_slots' }, 400); extra.cadence = legacyFields(slots).cadence; }
+    const saveProfile = (withSlots) => rows(env, '/rest/v1/user_profile_v2?on_conflict=user_id', {
       method: 'POST',
       headers: { prefer: 'resolution=merge-duplicates,return=representation' },
       body: JSON.stringify({
         user_id: context.user.id,
+        ...(withSlots && slots ? { brief_slots: slots } : {}),
         role: ROLE_ALIASES[body.role] || body.role,
         industry: body.industry.trim(),
         region: body.region,
@@ -382,7 +405,12 @@ export async function handleBriefingRequest(req, env, ctx) {
         updated_at: new Date().toISOString(),
       }),
     });
-    return json({ profile });
+    let profile, slotsSaved = !!slots;
+    try { [profile] = await saveProfile(true); } catch (error) {
+      if (!slots) throw error;
+      [profile] = await saveProfile(false); slotsSaved = false;   // supabase/018_brief_slots.sql has not been run yet: everything else is still saved
+    }
+    return json({ profile: profile && slots ? { ...profile, brief_slots: slots } : profile, slots_saved: slotsSaved });
   }
   if (url.pathname === '/api/brief' && req.method === 'GET') return await serveBrief(req, env, context, url, ctx);
   if (url.pathname === '/api/brief/event' && req.method === 'POST') {

@@ -62,6 +62,9 @@ window.BS={
  supabaseUrl:'https://bpgstmqbbvvlibgcssvq.supabase.co',
  supabaseKey:'sb_publishable_A6eZtpdfkTkpID-kwzpW5w_edwnLOxa', // public "publishable" key: safe to publish. NEVER paste a service_role key here.
  turnstileSiteKey:'0x4AAAAAAF1xufF2REJahy8J', // public Cloudflare Turnstile site key; set after adding CAPTCHA in Supabase Auth.
+ // Where publisher logos come from. Default: Google's favicon service ({d} becomes the publisher's domain). To host them yourself (nothing leaves your site):
+ // run  node scripts/fetch-logos.mjs  once, commit public/logos/, then change this line to  logoBase:'/logos/{d}.png',
+ logoBase:'https://www.google.com/s2/favicons?sz=64&domain={d}',
  readCap:200,  // stories in READ (same for every subscriber: there is one plan)
  watchCap:200,  // videos in WATCH
  company:'BingleSignal',

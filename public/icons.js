@@ -1,5 +1,6 @@
 // BingleSignal icons, topic themes and source badges. Everything is drawn inline (SVG and CSS): zero network requests, works offline, follows the light and dark theme.
 import { CATS } from './taxonomy.js';
+import { logoDomain, logoUrl } from './logos.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -111,4 +112,12 @@ export const initials = (name) => {
   const words = String(name || '?').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] || '?') + (words[1]?.[0] || words[0]?.[1] || '')).toUpperCase();
 };
-export const avatar = (name, cls = '') => `<span class="av${cls ? ` ${esc(cls)}` : ''}" style="--h:${hueOf(name)}" aria-hidden="true">${esc(initials(name))}</span>`;
+// A source badge: the publisher's real logo when we can find it, with the coloured monogram underneath as the fallback.
+// opts: { url } the article link (used when the name is not one we know), { video: true } for a YouTube channel, { domain } to force one.
+export const avatar = (name, cls = '', opts = {}) => {
+  const domain = opts.domain || logoDomain(name, opts.url, opts);
+  const img = domain ? `<img src="${esc(logoUrl(domain))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">` : '';
+  return `<span class="av${domain ? ' has-logo' : ''}${cls ? ` ${esc(cls)}` : ''}" style="--h:${hueOf(name)}" aria-hidden="true">${esc(initials(name))}${img}</span>`;
+};
+// A logo that fails to load (blocked, offline, no favicon) is removed so the monogram shows. Error events do not bubble, so listen in the capture phase.
+if (typeof document !== 'undefined') document.addEventListener('error', (e) => { const t = e.target; if (t?.tagName === 'IMG' && t.closest?.('.av')) t.remove(); }, true);

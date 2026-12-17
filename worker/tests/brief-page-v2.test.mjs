@@ -39,16 +39,16 @@ test('Thread chips re-pack the brief on the server: one thread, then back to All
   assert.ok(all.length >= 3);
   assert.match(p.root.innerHTML, /data-b15="thread" data-th="AI &amp; technology"/);
   await p.click({ b15: 'thread', th: 'AI & technology' });
-  assert.ok(p.calls.some((c) => c.path === `/api/brief?minutes=15&threads=${encodeURIComponent('AI & technology')}`), 'the filter goes to the server so the time is refilled');
+  assert.ok(p.calls.some((c) => c.path === `/api/brief?slot=auto&threads=${encodeURIComponent('AI & technology')}`), 'the filter goes to the server so the time is refilled');
   assert.deepEqual(ids(p.root.innerHTML), ['b2'], 'only the AI story');
   assert.match(p.root.innerHTML, /data-b15="thread" data-th="Cyber &amp; trust"/, 'the other chips are still there to switch back');
   assert.match(p.root.innerHTML, /aria-pressed="true"[^>]*>[^<]*<svg[^]*?AI &amp; tech|data-th="AI &amp; technology" aria-pressed="true"/);
   await p.click({ b15: 'thread', th: '' });
   assert.deepEqual(ids(p.root.innerHTML), all);
   await p.click({ b15: 'confirmed' });
-  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=15&confirmed=1'));
+  assert.ok(p.calls.some((c) => c.path === '/api/brief?slot=auto&confirmed=1'));
   await p.click({ b15: 'clear' });
-  assert.equal(p.calls.at(-1).path, '/api/brief?minutes=15');
+  assert.equal(p.calls.at(-1).path, '/api/brief?slot=auto');
 });
 
 test('Done shows an Undo; Undo puts the story back, re-opens it and the time ring grows again', async (t) => {

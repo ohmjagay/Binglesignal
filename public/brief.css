@@ -230,3 +230,16 @@ body.bx-lock{overflow:hidden}
 @media (prefers-reduced-motion:reduce){
   .bx *,.bx-focus *{transition:none!important;animation:none!important}
 }
+
+/* ---------- morning / evening switcher and the "on its way" page ---------- */
+.bx-slots{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-6px 0 18px}
+.bx-slots .sp{flex:1}
+.bx-slots .link{display:inline-flex;align-items:center;gap:6px;min-height:40px;background:none;border:0;color:var(--gd);font-weight:600;font-size:14px;cursor:pointer}
+.fchip.slot em{font-style:normal;color:var(--mu);font-weight:600}
+.fchip.slot small{margin-left:4px;padding:1px 7px;border-radius:99px;background:var(--chipon);color:var(--gd);font-size:11px;font-weight:700}
+.fchip.slot[aria-pressed="true"]{border-color:var(--gd);background:var(--chipon)}
+.bx-pending{display:grid;justify-items:center;gap:10px;text-align:center;padding:38px 20px}
+.bx-pending .big{width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--chipon);color:var(--gd)}
+.bx-pending h2{font:600 34px var(--fh);margin:0}
+.bx-pending .bx-acts{justify-content:center;border:0}
+@media (max-width:720px){.bx-slots{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 14px;padding:2px 16px;scrollbar-width:none}.bx-slots::-webkit-scrollbar{display:none}.bx-slots>*{flex:none}.bx-slots .sp{display:none}}

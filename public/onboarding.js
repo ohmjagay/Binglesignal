@@ -1,3 +1,4 @@
+import { slotsFieldsHTML, readSlots } from './slots-ui.js';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
@@ -37,7 +38,7 @@ export async function renderOnboarding(root) {
         <label>3. Where you operate<select name="region">${[['US','United States'],['GB','United Kingdom'],['EU','Europe'],['GL','Global']].map(([value,label])=>`<option value="${value}"${profile.region===value?' selected':''}>${label}</option>`).join('')}</select></label>
         <label>4. Watchlist <small>One per line: company:, person:, regulator:, or keyword: — up to ${limit} entries on your plan.</small><textarea name="watchlist" rows="4" placeholder="company: Acme&#10;regulator: SEC">${escapeHtml(watchlist.map(item => `${item.kind}: ${item.term}`).join('\n'))}</textarea></label>
         <label>5. Never show me <small>Enter topics and source names, one per line.</small><textarea name="blocked_topics" rows="3">${escapeHtml(lines(profile.blocked_topics))}</textarea><textarea name="muted_sources" rows="3" aria-label="Muted sources" placeholder="Source names to mute">${escapeHtml(lines(profile.muted_sources))}</textarea></label>
-        <label>6. Delivery preferences<div class="email-settings"><label>Time zone<input name="timezone" required maxlength="64" value="${escapeHtml(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}"></label><label>Time<input name="delivery_time" type="time" step="900" required value="${escapeHtml(String(profile.delivery_time || '07:00').slice(0,5))}"></label><label>Brief length<select name="brief_length">${[5,10,15].map(value=>`<option value="${value}"${Number(profile.brief_length)===value?' selected':''}>${value} minutes</option>`).join('')}</select></label><label>Channel<select name="delivery_channel">${['app','email','telegram'].map(value=>`<option value="${value}"${profile.delivery_channel===value?' selected':''}>${value==='app'?'In the app':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><div id="telegram-link-panel" ${profile.delivery_channel === 'telegram' ? '' : 'hidden'}><p>To link Telegram, create a one-time code and send it to the BingleSignal bot. The code expires after 10 minutes.</p><button class="btn" type="button" id="telegram-link-button">Create one-time Telegram code</button><p id="telegram-link-message" class="email-message" role="status"></p></div></div></label>
+        <label>6. Delivery preferences<div class="email-settings"><label>Time zone<input name="timezone" required maxlength="64" value="${escapeHtml(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}"></label>${slotsFieldsHTML(profile, { withZone: false })}<label>Channel<select name="delivery_channel">${['app','email','telegram'].map(value=>`<option value="${value}"${profile.delivery_channel===value?' selected':''}>${value==='app'?'In the app':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><div id="telegram-link-panel" ${profile.delivery_channel === 'telegram' ? '' : 'hidden'}><p>To link Telegram, create a one-time code and send it to the BingleSignal bot. The code expires after 10 minutes.</p><button class="btn" type="button" id="telegram-link-button">Create one-time Telegram code</button><p id="telegram-link-message" class="email-message" role="status"></p></div></div></label>
         <p id="onboarding-message" class="email-message" role="status"></p><button class="btn fill" type="submit">Save my preferences</button><button class="btn" type="button" id="skip-onboarding">Skip for now</button>
       </form>`;
     const form = root.querySelector('#profile-form');
@@ -66,14 +67,17 @@ export async function renderOnboarding(root) {
       const watchlistLines = String(data.get('watchlist') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
       const blockedTopics = String(data.get('blocked_topics') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
       const mutedSources = String(data.get('muted_sources') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const slots = readSlots(form);
       const profileBody = {
         role: data.get('role'),
         industry: data.get('industry'),
         region: data.get('region'),
         timezone: data.get('timezone'),
-        delivery_time: data.get('delivery_time'),
+        delivery_time: slots.delivery_time,
+        brief_slots: slots.brief_slots,
+        cadence: slots.cadence,
         delivery_channel: data.get('delivery_channel'),
-        brief_length: Number(data.get('brief_length')),
+        brief_length: slots.brief_length,
         interests: profile.interests || [],
         blocked_topics: blockedTopics,
         muted_sources: mutedSources,

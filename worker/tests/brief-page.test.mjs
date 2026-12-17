@@ -87,7 +87,7 @@ test('Switching to 5 minutes fetches a shorter brief; the theme view groups by t
   await renderBrief(p.root, {});
   await p.click({ b15: 'minutes', m: '5' });
   await p.settle();
-  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=5'));
+  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=5&slot=auto'));
   assert.match(p.root.innerHTML, /Your <span>5 minutes<\/span>/);
   await p.click({ b15: 'order', g: '1' });
   assert.match(p.root.innerHTML, /b15-thread/);

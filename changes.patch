@@ -1,0 +1,941 @@
+diff -ruN -x node_modules -x .git base/Binglesignal-main/package.json bs/Binglesignal-main/package.json
+--- base/Binglesignal-main/package.json	2026-12-10 12:25:13.000000000 +0000
++++ bs/Binglesignal-main/package.json	2026-12-13 16:27:27.889642337 +0000
+@@ -7,7 +7,7 @@
+     "build": "node -e \"console.log('Static site - nothing to build')\"",
+     "deploy": "wrangler deploy",
+     "ingest": "node scripts/ingest.mjs",
+-    "test": "node --test worker/tests/worker.test.mjs worker/tests/email-beta.test.mjs worker/tests/llm.test.mjs worker/tests/crypto.test.mjs worker/tests/public-mfa.test.mjs worker/tests/email-pipeline.test.mjs worker/tests/forward.test.mjs worker/tests/briefing.test.mjs worker/tests/delivery.test.mjs worker/tests/payment-reconciliation.test.mjs worker/tests/lifecycle.test.mjs scripts/story-summary.test.mjs worker/tests/taste.test.mjs worker/tests/hygiene.test.mjs worker/tests/pricing-page.test.mjs worker/tests/paypal.test.mjs worker/tests/paypal-page.test.mjs worker/tests/pricing.test.mjs worker/tests/hover.test.mjs worker/tests/account.test.mjs worker/tests/pool-lean.test.mjs scripts/article-text.test.mjs scripts/ingest.test.mjs worker/tests/story-quality.test.mjs worker/tests/site-extras.test.mjs scripts/ingest-quality.test.mjs worker/tests/ranking.test.mjs worker/tests/brief-api.test.mjs worker/tests/us-focus.test.mjs worker/tests/brief-page.test.mjs worker/tests/geo.test.mjs worker/tests/edge-cache.test.mjs worker/tests/ops-scripts.test.mjs worker/tests/ranking-v2.test.mjs worker/tests/brief-page-v2.test.mjs"
++    "test": "node --test worker/tests/worker.test.mjs worker/tests/email-beta.test.mjs worker/tests/llm.test.mjs worker/tests/crypto.test.mjs worker/tests/public-mfa.test.mjs worker/tests/email-pipeline.test.mjs worker/tests/forward.test.mjs worker/tests/briefing.test.mjs worker/tests/delivery.test.mjs worker/tests/payment-reconciliation.test.mjs worker/tests/lifecycle.test.mjs scripts/story-summary.test.mjs worker/tests/taste.test.mjs worker/tests/hygiene.test.mjs worker/tests/pricing-page.test.mjs worker/tests/paypal.test.mjs worker/tests/paypal-page.test.mjs worker/tests/pricing.test.mjs worker/tests/hover.test.mjs worker/tests/account.test.mjs worker/tests/pool-lean.test.mjs scripts/article-text.test.mjs scripts/ingest.test.mjs worker/tests/story-quality.test.mjs worker/tests/site-extras.test.mjs scripts/ingest-quality.test.mjs worker/tests/ranking.test.mjs worker/tests/brief-api.test.mjs worker/tests/us-focus.test.mjs worker/tests/brief-page.test.mjs worker/tests/geo.test.mjs worker/tests/edge-cache.test.mjs worker/tests/ops-scripts.test.mjs worker/tests/ranking-v2.test.mjs worker/tests/brief-page-v2.test.mjs worker/tests/logos.test.mjs"
+   },
+   "dependencies": {
+     "postal-mime": "^4.2.0"
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/app.js bs/Binglesignal-main/public/app.js
+--- base/Binglesignal-main/public/app.js	2026-12-11 19:22:23.000000000 +0000
++++ bs/Binglesignal-main/public/app.js	2026-12-13 11:27:26.489882284 +0000
+@@ -246,10 +246,10 @@
+  const sm=i.summary?`<p class="rc-sum">${esc(i.summary)}</p>`:i.x?`<p class="rc-sum">${esc(short(i.x,200))}</p>`:`<p class="rc-sum pending">${icon('spark',14)}AI summary pending</p>`;
+  const badge=c.ex?'<span class="rc-new" title="Something new to explore">New to you</span>':n>1?`<span class="rc-fit" title="Matches ${n} of your interests">${icon('target',13)}${n}</span>`:'';
+  const related=rel.length?`<details class="rc-rel"><summary>${icon('layers',14)}${rel.length} related ${rel.length===1?'story':'stories'}</summary><ul>${rel.map(r=>`<li><a href="${safe(r.i.u)}" target="_blank" rel="noopener noreferrer">${esc(r.i.t)}</a><small>${esc(r.i.s)}, ${ago(r.i.d*1000)}</small></li>`).join('')}</ul></details>`:'';
+- return`<article class="rc th-${th.key} item" data-id="${i.id}"${pkR(i)}><div class="rc-top">${icon(th.icon,15)}<span>${esc(th.name)}</span><span class="sp"></span>${badge}</div><div class="rc-src">${avatar(i.s)}<div><b>${esc(i.s)}</b><span><em>${icon('clock',12)}${ago(i.d*1000)}</em>${i.n>1?`<em>${icon('layers',12)}${i.n} outlets</em>`:''}</span></div></div><a class="rc-h serif" href="${safe(i.u)}" target="_blank" rel="noopener noreferrer" data-a="open">${esc(i.t)}</a>${sm}<div class="rc-chips">${chips(i)}</div>${related}<div class="rc-acts"><small>${eng(i)}</small><button data-a="like" title="Like" aria-label="Like" class="${PR.lk.includes(i.id)?'on':''}">${icon('thumbUp',18)}</button><button data-a="save" title="Save for later" aria-label="Save for later" class="${PR.sv.includes(i.id)?'on':''}">${icon('bookmark',18)}</button><button data-a="share" title="Share this story" aria-label="Share this story">${icon('share',18)}</button><button data-a="hide" title="Show me less like this" aria-label="Show me less like this">${icon('eyeOff',18)}</button><button data-a="mute" title="Mute this source" aria-label="Mute this source">${icon('ban',18)}</button></div></article>`}
++ return`<article class="rc th-${th.key} item" data-id="${i.id}"${pkR(i)}><div class="rc-top">${icon(th.icon,15)}<span>${esc(th.name)}</span><span class="sp"></span>${badge}</div><div class="rc-src">${avatar(i.s,'',{url:i.u})}<div><b>${esc(i.s)}</b><span><em>${icon('clock',12)}${ago(i.d*1000)}</em>${i.n>1?`<em>${icon('layers',12)}${i.n} outlets</em>`:''}</span></div></div><a class="rc-h serif" href="${safe(i.u)}" target="_blank" rel="noopener noreferrer" data-a="open">${esc(i.t)}</a>${sm}<div class="rc-chips">${chips(i)}</div>${related}<div class="rc-acts"><small>${eng(i)}</small><button data-a="like" title="Like" aria-label="Like" class="${PR.lk.includes(i.id)?'on':''}">${icon('thumbUp',18)}</button><button data-a="save" title="Save for later" aria-label="Save for later" class="${PR.sv.includes(i.id)?'on':''}">${icon('bookmark',18)}</button><button data-a="share" title="Share this story" aria-label="Share this story">${icon('share',18)}</button><button data-a="hide" title="Show me less like this" aria-label="Show me less like this">${icon('eyeOff',18)}</button><button data-a="mute" title="Mute this source" aria-label="Mute this source">${icon('ban',18)}</button></div></article>`}
+ function cardV(c){const i=c.i,th=theme(i.k);
+  const sm=i.summary?`<p class="wc-sum">${esc(short(i.summary,190))}</p>`:`<p class="wc-sum pending">${icon('spark',14)}AI note pending</p>`;
+- return`<div class="wc th-${th.key}" data-id="${i.id}" data-a="vp" role="button" tabindex="0" aria-label="Play: ${esc(i.t)}"><div class="wc-th"><img src="https://i.ytimg.com/vi/${encodeURIComponent(i.vid)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><span class="wc-play">${icon('play',22)}</span><span class="wc-theme">${icon(th.icon,13)}${esc(th.name)}</span></div><div class="wc-b"><div class="wc-ch">${avatar(i.s)}<b>${esc(i.s)}</b><em>${icon('eye',12)}${fmt(i.e||0)} views</em><em>${icon('clock',12)}${ago(i.d*1000)}</em></div><h4 class="serif">${esc(i.t)}</h4>${sm}${i.why_it_matters?`<p class="wc-why">${icon('target',16)}<span>${esc(i.why_it_matters)}</span></p>`:''}<div class="rc-chips">${c.ex?'<span>Explore</span>':c.tb>.4?'<span>Like your picks</span>':''}${chips(i)}</div></div></div>`}
++ return`<div class="wc th-${th.key}" data-id="${i.id}" data-a="vp" role="button" tabindex="0" aria-label="Play: ${esc(i.t)}"><div class="wc-th"><img src="https://i.ytimg.com/vi/${encodeURIComponent(i.vid)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"><span class="wc-play">${icon('play',22)}</span><span class="wc-theme">${icon(th.icon,13)}${esc(th.name)}</span></div><div class="wc-b"><div class="wc-ch">${avatar(i.s,'',{video:true})}<b>${esc(i.s)}</b><em>${icon('eye',12)}${fmt(i.e||0)} views</em><em>${icon('clock',12)}${ago(i.d*1000)}</em></div><h4 class="serif">${esc(i.t)}</h4>${sm}${i.why_it_matters?`<p class="wc-why">${icon('target',16)}<span>${esc(i.why_it_matters)}</span></p>`:''}<div class="rc-chips">${c.ex?'<span>Explore</span>':c.tb>.4?'<span>Like your picks</span>':''}${chips(i)}</div></div></div>`}
+ function shell(tab){const b=brandInner('g2');
+  $('#app').innerHTML=`<header class="top"><div class="wrap bar"><a class="brand serif" href="/" aria-label="BingleSignal home">${b}</a><nav class="tabs2"><a href="#/me/brief" class="${tab==='brief'?'on':''}">FEATURED</a><a href="#/me/read" class="${tab==='read'?'on':''}">READ</a><a href="#/me/watch" class="${tab==='watch'?'on':''}">WATCH</a>${BS.emailBeta?`<a href="#/email" class="${tab==='email'?'on':''}">EMAIL BETA</a>`:''}</nav><div class="hdr-r"><a class="link" href="#/onboarding">Brief settings</a><a class="link" href="#/account">Account</a><button class="link" data-a="ep">Preferences</button><button class="link" data-a="so">Sign out</button></div><button class="burger" data-a="menu" aria-label="Menu" aria-expanded="false">${icon('more',22)}</button></div></header><main class="wrap" id="am"></main><nav class="bnav" aria-label="Sections"><a href="#/me/brief" class="${tab==='brief'?'on':''}"${tab==='brief'?' aria-current="page"':''}>${icon('clock',22)}Featured</a><a href="#/me/read" class="${tab==='read'?'on':''}"${tab==='read'?' aria-current="page"':''}>${icon('newspaper',22)}Read</a><a href="#/me/watch" class="${tab==='watch'?'on':''}"${tab==='watch'?' aria-current="page"':''}>${icon('play',22)}Watch</a></nav>`}
+ function summary(n,total){const read=TAB==='read';
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/brief.css bs/Binglesignal-main/public/brief.css
+--- base/Binglesignal-main/public/brief.css	2026-12-10 22:36:18.000000000 +0000
++++ bs/Binglesignal-main/public/brief.css	2026-12-15 14:20:49.215023854 +0000
+@@ -230,3 +230,16 @@
+ @media (prefers-reduced-motion:reduce){
+   .bx *,.bx-focus *{transition:none!important;animation:none!important}
+ }
++
++/* ---------- morning / evening switcher and the "on its way" page ---------- */
++.bx-slots{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-6px 0 18px}
++.bx-slots .sp{flex:1}
++.bx-slots .link{display:inline-flex;align-items:center;gap:6px;min-height:40px;background:none;border:0;color:var(--gd);font-weight:600;font-size:14px;cursor:pointer}
++.fchip.slot em{font-style:normal;color:var(--mu);font-weight:600}
++.fchip.slot small{margin-left:4px;padding:1px 7px;border-radius:99px;background:var(--chipon);color:var(--gd);font-size:11px;font-weight:700}
++.fchip.slot[aria-pressed="true"]{border-color:var(--gd);background:var(--chipon)}
++.bx-pending{display:grid;justify-items:center;gap:10px;text-align:center;padding:38px 20px}
++.bx-pending .big{width:64px;height:64px;display:grid;place-items:center;border-radius:50%;background:var(--chipon);color:var(--gd)}
++.bx-pending h2{font:600 34px var(--fh);margin:0}
++.bx-pending .bx-acts{justify-content:center;border:0}
++@media (max-width:720px){.bx-slots{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 14px;padding:2px 16px;scrollbar-width:none}.bx-slots::-webkit-scrollbar{display:none}.bx-slots>*{flex:none}.bx-slots .sp{display:none}}
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/brief.js bs/Binglesignal-main/public/brief.js
+--- base/Binglesignal-main/public/brief.js	2026-12-11 09:21:14.000000000 +0000
++++ bs/Binglesignal-main/public/brief.js	2026-12-15 14:20:49.206650224 +0000
+@@ -2,6 +2,7 @@
+ // this file only draws it. Everything dynamic is escaped, only https links are used, and no third-party script or font is loaded.
+ import { STATE_LIST, STATE_NAME, resolveCity, titleCase } from './geo.js';
+ import { icon, theme, avatar } from './icons.js';
++import { slotsFieldsHTML, readSlots, downloadIcs, t12 } from './slots-ui.js';
+ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+ const safeUrl = (value) => (/^https:\/\//i.test(String(value || '')) ? esc(value) : '#');
+ export const clock = (seconds) => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+@@ -29,7 +30,7 @@
+ </div>
+ <fieldset class="b15-f"><legend class="lab">Decisions you make</legend><small>Our strongest signal: we rank by what could change a decision.</small><div class="chips">${DECISION_LIST.map(([id, label]) => chip('decisions', id, label, has(profile.decisions, id))).join('')}</div></fieldset>
+ <fieldset class="b15-f"><legend class="lab">How deep</legend><div class="chips">${[['headlines', 'Headlines'], ['balanced', 'Balanced'], ['context', 'Context-heavy']].map(([id, label]) => chip('depth', id, label, (profile.depth || 'balanced') === id, 'radio')).join('')}</div></fieldset>
+-<fieldset class="b15-f"><legend class="lab">When</legend><small>Morning stresses what changed overnight. Evening stresses the day.</small><div class="chips">${[['morning', 'Morning pulse'], ['evening', 'Evening wrap']].map(([id, label]) => chip('cadence', id, label, has(profile.cadence || ['morning', 'evening'], id))).join('')}</div></fieldset>
++${slotsFieldsHTML(profile, { withZone: true })}
+ <p class="err" id="b15-err" role="alert" hidden></p>
+ <div class="b15-row"><button class="btn fill" id="b15-save" type="button">Build my brief</button>${skippable ? '<button class="btn" data-b15="later" type="button">Skip for now</button>' : ''}<small>Every skip and “not useful” tap teaches it. We never send your answers to an AI service.</small></div></section>`;
+ }
+@@ -90,7 +91,7 @@
+ <span class="bx-t" title="You reach this story ${clock(startAt)} into your brief">${icon('clock', 12)} ${clock(startAt)}</span><span class="bx-dot">${icon('check', 11)}</span>
+ <article class="bx-card">
+ <button type="button" class="bx-head2" data-b15="toggle" data-id="${id}" aria-expanded="${isOpen}">
+-<span class="bx-meta"><span class="src">${avatar(item.s)}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span>${item.is_new ? '<span class="new-dot">New</span>' : ''}<span class="sp"></span><span class="it" title="How old this is">${icon('clock', 13)}${ageLabel(item.age_min)}</span><span class="secs" title="Reading time">${icon('clock', 13)}${clock(item.seconds)}</span></span>
++<span class="bx-meta"><span class="src">${avatar(item.s, '', { url: item.u })}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span>${item.is_new ? '<span class="new-dot">New</span>' : ''}<span class="sp"></span><span class="it" title="How old this is">${icon('clock', 13)}${ageLabel(item.age_min)}</span><span class="secs" title="Reading time">${icon('clock', 13)}${clock(item.seconds)}</span></span>
+ <span class="bx-h">${esc(item.headline)}</span>
+ </button>
+ ${tease ? `<p class="bx-tease">${esc(tease)}</p>` : ''}
+@@ -117,7 +118,7 @@
+   const p = planOf(brief, st), th = theme(item.thread), kind = KINDS[item.kind] || KINDS.context, id = esc(item.c);
+   const total = brief.items.length - (st.skipped || []).length, doneCount = (st.done || []).length;
+   return `<div class="bx-focus th-${th.key}" role="dialog" aria-modal="true" aria-label="Focus mode"><div class="bx-ftop"><button type="button" class="bx-btn ic1" data-b15="fclose" aria-label="Leave focus mode" title="Leave focus mode (Esc)">${icon('x', 18)}</button><div class="bx-fbar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneCount}"><i style="width:${pctOf(doneCount, total)}%"></i></div><small>${doneCount + 1} of ${total} · ${clock(p.left)} left</small></div>
+-<div class="bx-fmain"><article class="bx-fcard"><span class="bx-meta"><span class="src">${avatar(item.s, 'lg')}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span><span class="sp"></span><span class="secs">${icon('clock', 13)}${clock(item.seconds)}</span></span>
++<div class="bx-fmain"><article class="bx-fcard"><span class="bx-meta"><span class="src">${avatar(item.s, 'lg', { url: item.u })}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span><span class="sp"></span><span class="secs">${icon('clock', 13)}${clock(item.seconds)}</span></span>
+ <h2 class="bx-h">${esc(item.headline)}</h2>
+ ${item.summary ? `<p class="bx-sum">${esc(item.summary)}</p>` : item.x ? `<p class="bx-sum">${esc(String(item.x).slice(0, 320))}</p>` : `<p class="bx-sum is-pending">${icon('spark', 16)}<span>The AI summary for this story is on its way. Open the original for the full piece.</span></p>`}
+ ${item.why_it_matters ? `<div class="bx-block">${icon('target', 18)}<div><b>Why it matters to you</b><span>${esc(item.why_it_matters)}</span></div></div>` : ''}
+@@ -126,6 +127,29 @@
+ <div class="bx-fbot"><button type="button" class="bx-btn" data-b15="skip" data-id="${id}">${icon('skip', 17)}Skip</button><button type="button" class="bx-btn main" data-b15="done" data-id="${id}">${icon('check', 17)}Done, next</button><a class="bx-btn" data-b15="open" data-id="${id}" href="${safeUrl(item.u)}" target="_blank" rel="noopener noreferrer">${icon('external', 16)}Original</a></div></div>`;
+ }
+ 
++const slotName = (n) => (n === 'morning' ? 'Morning' : n === 'evening' ? 'Evening' : 'Live');
++export const countdownText = (atIso, now = Date.now()) => { const ms = Date.parse(atIso) - now; if (!(ms > 0)) return 'It is ready now.'; const m = Math.ceil(ms / 60000), h = Math.floor(m / 60); return `Ready in ${h ? `${h}h ` : ''}${m % 60}m.`; };
++const slotNote = (slot) => (slot && slot.name !== 'now' ? ` · ${slotName(slot.name)} brief, ready ${t12(slot.time)}${slot.state === 'upcoming' ? ' (preview)' : ''}` : '');
++
++// "Morning 7:00 AM | Evening 6:00 PM | Live now": which brief you are reading, when the next one is ready, and a calendar reminder for both.
++export function slotBarHTML(st = {}) {
++  const list = (st.slots || []).filter((x) => x.on);
++  if (!list.length) return '';
++  const active = st.slot?.name || 'now';
++  const chip = (x) => `<button type="button" class="fchip slot${x.state === 'upcoming' ? ' soon' : ''}" data-b15="slot" data-slot="${x.name}" aria-pressed="${active === x.name}">${icon(x.name === 'morning' ? 'sun' : 'moon', 15)}${slotName(x.name)} <em>${t12(x.time)}</em>${x.state === 'upcoming' ? '<small>soon</small>' : ''}</button>`;
++  return `<div class="bx-slots" role="group" aria-label="Your daily briefs">${list.map(chip).join('')}<button type="button" class="fchip slot" data-b15="slot" data-slot="now" aria-pressed="${active === 'now'}">${icon('refresh', 15)}Live now</button><span class="sp"></span><button type="button" class="link" data-b15="ics" title="Add your brief times to your calendar">${icon('bell', 15)} Add to calendar</button><button type="button" class="link" data-b15="tune">${icon('sliders', 15)} Edit times</button></div>`;
++}
++
++// Shown when the brief you picked has not been built yet (for example the evening brief at 3 PM).
++export function pendingHTML(st = {}, opts = {}) {
++  const slot = st.slot || { name: 'evening', time: '18:00' }, when = t12(slot.time), name = opts.name ? `${esc(opts.name)}, your ` : 'Your ';
++  return `<section class="bx" aria-label="Featured brief"><header class="bx-head"><div><div class="bx-date">${icon(slot.name === 'morning' ? 'sun' : 'moon', 17)}${esc(opts.dateLabel || '')}${slotNote({ ...slot, state: '' })}</div>
++<h1 class="bx-title serif">${name}<span>${slotName(slot.name).toLowerCase()} brief</span> is on its way</h1>
++<p class="bx-sub">It is built for exactly ${when}${st.tz ? ` (${esc(st.tz)})` : ''} and does not change after that. ${countdownText(slot.at)}</p></div></header>${slotBarHTML(st)}
++<section class="bx-card0 bx-pending"><span class="big">${icon('clock', 30)}</span><h2 class="serif">${when}</h2><p class="bx-note">${countdownText(slot.at)} Open this page then, or add the time to your calendar.</p>
++<div class="bx-acts"><button type="button" class="bx-btn main" data-b15="preview" data-slot="${esc(slot.name)}">${icon('play', 17)}Preview with today’s news so far</button><button type="button" class="bx-btn" data-b15="slot" data-slot="now">${icon('refresh', 17)}Live brief now</button></div></section></section>`;
++}
++
+ export function briefHTML(brief, state = {}, opts = {}) {
+   const st = { done: [], skipped: [], group: false, filters: {}, ...state };
+   if (st.open === undefined) st.open = brief.items[0]?.c || null;   // by default the lead story is open
+@@ -157,13 +181,14 @@
+     : '';
+   const empty = !brief.items.length ? `<section class="bx-card0 bx-empty"><p>${filtering ? 'Nothing matches those filters right now.' : 'We would rather show you nothing than filler: nothing cleared your bar for this brief yet. New stories are added every few hours.'}</p>${filtering ? '<button type="button" class="bx-btn" data-b15="clear">Clear filters</button>' : ''}</section>` : '';
+   const setupLine = setupDone ? '' : '<p class="bx-note">This brief is general. <button class="link" data-b15="tune">Tell us your role</button> and it will be ranked for you.</p>';
+-  const toast = st.toast ? `<div class="toast" role="status">${esc(st.toast.text)}${st.toast.undo ? '<button type="button" data-b15="undo">Undo</button>' : ''}</div>` : '';
++  const toast = st.toast ? `<div class="toast" role="status">${esc(st.toast.text)}${st.toast.undo ? '<button type="button" data-b15="undo">Undo</button>' : ''}${st.toast.slot ? `<button type="button" data-b15="slot" data-slot="${esc(st.toast.slot)}">Open</button>` : ''}</div>` : '';
+   return `<section class="bx" aria-label="Featured brief">
+-<header class="bx-head"><div><div class="bx-date">${icon(new Date().getHours() < 18 ? 'sun' : 'moon', 17)}${esc(dateLabel)}${brief.mode_label ? ` · ${esc(brief.mode_label)}` : ''}</div>
++<header class="bx-head"><div><div class="bx-date">${icon(new Date().getHours() < 18 ? 'sun' : 'moon', 17)}${esc(dateLabel)}${brief.mode_label ? ` · ${esc(brief.mode_label)}` : ''}${slotNote(st.slot)}</div>
+ <h1 class="bx-title serif">${name ? `${esc(name)}, your <span>${mins} minutes</span>` : `Your <span>${mins} minutes</span>`}</h1>
+ <p class="bx-sub">${brief.items.length ? `${brief.items.length} ${brief.items.length === 1 ? 'story' : 'stories'} picked from ${(cut.candidates || 0).toLocaleString('en-US')} read. Summaries are AI-assisted: always use the link to read the original.` : 'Your brief is empty for now.'}</p>${setupLine}</div>
+ <div class="bx-controls"><div class="seg" role="group" aria-label="Brief length">${[5, 15, 30].map((m) => `<button type="button" data-b15="minutes" data-m="${m}" aria-pressed="${m === mins}">${icon('clock', 15)}${m} min</button>`).join('')}</div>
+ ${brief.items.length && !p.finished ? `<button type="button" class="bx-go" data-b15="focus">${icon('play', 17)}Start brief</button>` : ''}${canListen && brief.items.length ? `<button type="button" class="bx-ghost" data-b15="listen" aria-pressed="${!!st.speaking}">${icon(st.speaking ? 'pause' : 'headphones', 17)}${st.speaking ? 'Stop' : 'Listen'}</button>` : ''}</div></header>
++${slotBarHTML(st)}
+ <div class="bx-mini"><b>${clock(p.left)}</b><small>left of ${clock(p.total)}</small><div class="bar" role="progressbar" aria-label="Brief progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctOf(p.doneSeconds, p.planned)}"><i style="width:${pctOf(p.doneSeconds, p.planned)}%"></i></div></div>
+ <div class="bx-grid"><div class="bx-main${st.busy ? ' bx-busy' : ''}">
+ ${bluf ? `<section class="bx-card0 bx-bluf"><h2>${icon('bolt', 18)}If you only have 60 seconds</h2><ol>${bluf}</ol></section>` : ''}
+@@ -209,6 +234,7 @@
+ 
+ export async function renderBrief(root, { name = '' } = {}) {
+   let accepted = '';   // a city the reader chose to keep exactly as typed
++  let slotMode = 'auto', manualMinutes = false, previewing = false, slotsInfo = [], slotNow = { name: 'now' }, tz = '', slotTimer = null;
+   let minutes = 15, group = false, tuning = false, skipSetup = false, brief = null, profile = null, open = null, focus = null;
+   let keys = false, speaking = false, busy = false, animate = true, toast = null, toastTimer = null, allThreads = [];
+   const filters = { threads: new Set(), confirmed: false, watch: false };
+@@ -216,16 +242,18 @@
+   const dateLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+   const live = typeof Element !== 'undefined' && root instanceof Element;
+   const canListen = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+-  const mem = () => load(storeKey(minutes));
++  const memKey = () => storeKey(minutes) + (slotNow?.name && slotNow.name !== 'now' ? `.${slotNow.name}` : '');
++  const mem = () => load(memKey());
+   const filterQuery = () => [filters.threads.size ? `threads=${encodeURIComponent([...filters.threads].join('|'))}` : '', filters.confirmed ? 'confirmed=1' : '', filters.watch ? 'watch=1' : ''].filter(Boolean).join('&');
+   const pendingItems = () => { const m = mem(); return brief.brief.items.filter((i) => !m.done.includes(i.c) && !m.skipped.includes(i.c)); };
+ 
+   const draw = () => {
+     if (tuning || (!brief.setup_complete && !skipSetup)) { root.innerHTML = setupHTML(profile || {}, { skippable: !tuning }); return; }
++    if (!brief.brief) { root.innerHTML = pendingHTML({ slot: slotNow, slots: slotsInfo, tz }, { name, dateLabel }) + (toast ? `<div class="toast" role="status">${esc(toast.text)}</div>` : ''); return; }
+     const m = mem();
+     const was = live && typeof document !== 'undefined' && root.contains(document.activeElement) ? { act: document.activeElement.dataset?.b15, id: document.activeElement.dataset?.id, th: document.activeElement.dataset?.th } : null;
+     const view = { ...brief.brief, available_threads: allThreads.length ? allThreads : brief.brief.available_threads };
+-    root.innerHTML = briefHTML(view, { done: m.done, skipped: m.skipped, open, group, focus, keys, speaking, busy, animate, toast, reacted,
++    root.innerHTML = briefHTML(view, { done: m.done, skipped: m.skipped, open, group, focus, keys, speaking, busy, animate, toast, reacted, slots: slotsInfo, slot: slotNow, tz,
+       filters: { threads: [...filters.threads], confirmed: filters.confirmed, watch: filters.watch } }, { name, dateLabel, setupDone: brief.setup_complete, canListen });
+     animate = false;
+     if (live) {
+@@ -240,21 +268,31 @@
+     clearTimeout(toastTimer);
+     toastTimer = setTimeout(() => { toast = null; root.querySelector('.toast')?.remove(); }, 6500);
+   };
++  // While the page is open, announce the next brief the moment it is ready.
++  const armSlotTimer = () => {
++    clearTimeout(slotTimer);
++    if (!live) return;
++    const next = slotsInfo.filter((x) => x.on && x.state === 'upcoming').map((x) => ({ ...x, ms: Date.parse(x.at) - Date.now() })).filter((x) => x.ms > 0 && x.ms < 2 ** 31 - 1).sort((a, b) => a.ms - b.ms)[0];
++    if (!next) return;
++    slotTimer = setTimeout(() => { toast = { text: `Your ${next.name} brief is ready.`, slot: next.name }; if (brief && !tuning) draw(); }, next.ms + 400);
++  };
+   const fetchBrief = async ({ first = false } = {}) => {
+     if (first || !brief) root.innerHTML = '<section class="bx"><div class="bx-skel" aria-busy="true" aria-label="Building your brief"><div></div><div></div><div></div></div></section>';
+     else { busy = true; draw(); }
+     const q = filterQuery();
+-    const [b, p] = await Promise.all([call(`/api/brief?minutes=${minutes}${q ? `&${q}` : ''}`), profile && !first ? Promise.resolve({ profile }) : call('/api/profile')]);
+-    brief = { brief: b.brief, setup_complete: b.setup_complete }; profile = p.profile;
+-    if (!allThreads.length || !q) allThreads = b.brief.available_threads || [];
+-    open = brief.brief.items[0]?.c || null; focus = null; busy = false; animate = true;
+-    draw();
++    const params = [manualMinutes ? `minutes=${minutes}` : '', `slot=${slotMode}`, previewing ? 'preview=1' : '', q].filter(Boolean).join('&');
++    const [b, p] = await Promise.all([call(`/api/brief?${params}`), profile && !first ? Promise.resolve({ profile }) : call('/api/profile')]);
++    slotsInfo = b.slots || []; slotNow = b.slot || { name: 'now' }; tz = b.timezone || tz;
++    brief = { brief: b.brief || null, setup_complete: b.setup_complete }; profile = p.profile;
++    if (b.brief) { minutes = b.brief.minutes; if (!allThreads.length || !q) allThreads = b.brief.available_threads || []; open = b.brief.items[0]?.c || null; }
++    focus = null; busy = false; animate = true;
++    draw(); armSlotTimer();
+     if (first) track('brief', 'open');
+   };
+   const finishIfDone = async () => {
+     const m = mem(), items = brief.brief.items;
+     if (items.length && items.every((i) => m.done.includes(i.c) || m.skipped.includes(i.c)) && !m.reported) {
+-      m.reported = true; save(storeKey(minutes), m);
++      m.reported = true; save(memKey(), m);
+       const used = items.filter((i) => m.done.includes(i.c)).reduce((a, i) => a + i.seconds, 0) + (brief.brief.budget.reserved_seconds || 0);
+       call('/api/brief/event', { method: 'POST', body: JSON.stringify({ event_name: 'brief_completed', minutes_used: used / 60, items_done: m.done.length }) }).catch(() => {});
+       track('brief', 'brief_completed'); flushUsage();
+@@ -264,7 +302,7 @@
+   const mark = async (act, id) => {
+     const m = mem();
+     if (!id || m.done.includes(id) || m.skipped.includes(id)) return;
+-    (act === 'done' ? m.done : m.skipped).push(id); save(storeKey(minutes), m);
++    (act === 'done' ? m.done : m.skipped).push(id); save(memKey(), m);
+     history.push({ act, id });
+     const item = brief.brief.items.find((i) => i.c === id), next = pendingItems()[0];
+     open = next?.c || null; if (focus) focus = next?.c || null;
+@@ -274,7 +312,7 @@
+   };
+   const undo = () => {
+     const last = history.pop(); if (!last) return;
+-    const m = mem(); m.done = m.done.filter((x) => x !== last.id); m.skipped = m.skipped.filter((x) => x !== last.id); save(storeKey(minutes), m);
++    const m = mem(); m.done = m.done.filter((x) => x !== last.id); m.skipped = m.skipped.filter((x) => x !== last.id); save(memKey(), m);
+     open = last.id; if (focus) focus = last.id; toast = null; track('brief', 'item_undone'); draw(); scrollToOpen();
+   };
+   const react = (el, id, signal, fb, label) => {
+@@ -335,7 +373,10 @@
+       else if (act === 'save') react(el, id, 'save', 'save', 'Saved');
+       else if (act === 'like') react(el, id, 'like', 'like', 'Marked useful');
+       else if (act === 'less') react(el, id, 'less', 'less_like', 'Marked not useful');
+-      else if (act === 'minutes') { minutes = Number(el.dataset.m); track('brief', 'length_changed'); await fetchBrief(); }
++      else if (act === 'slot') { slotMode = el.dataset.slot; previewing = false; manualMinutes = false; toast = null; await fetchBrief(); }
++      else if (act === 'preview') { slotMode = el.dataset.slot; previewing = true; manualMinutes = false; await fetchBrief(); }
++      else if (act === 'ics') downloadIcs(Object.fromEntries(slotsInfo.map((x) => [x.name, { on: x.on, time: x.time, minutes: x.minutes }])), tz || 'America/New_York');
++      else if (act === 'minutes') { minutes = Number(el.dataset.m); manualMinutes = true; track('brief', 'length_changed'); await fetchBrief(); }
+       else if (act === 'thread') { const th = el.dataset.th; if (!th) filters.threads.clear(); else if (filters.threads.has(th)) filters.threads.delete(th); else filters.threads.add(th); track('brief', 'filter_used'); await fetchBrief(); }
+       else if (act === 'confirmed') { filters.confirmed = !filters.confirmed; track('brief', 'filter_used'); await fetchBrief(); }
+       else if (act === 'watch') { filters.watch = !filters.watch; track('brief', 'filter_used'); await fetchBrief(); }
+@@ -374,18 +415,19 @@
+     city = cityResult.city; state = $('#b15-state').value || state;
+     if (!state) { err.textContent = 'Please choose your state so local news can rank for you.'; err.hidden = false; return; }
+     const decisions = [...root.querySelectorAll('input[name="decisions"]:checked')].map((x) => x.value);
+-    const cadence = [...root.querySelectorAll('input[name="cadence"]:checked')].map((x) => x.value);
++    const slotData = readSlots(root);
++    const cadence = slotData.cadence;
+     const depth = root.querySelector('input[name="depth"]:checked')?.value || 'balanced';
+-    if (!cadence.length) { err.textContent = 'Choose at least one time of day.'; err.hidden = false; return; }
++    if (!cadence.length) { err.textContent = 'Switch on at least one daily brief.'; err.hidden = false; return; }
+     event.target.disabled = true;
+     try {
+       const current = (await call('/api/profile')).profile;
+       const sector = $('#b15-sector').value.trim();
+       await call('/api/profile', { method: 'PUT', body: JSON.stringify({
+-        role: $('#b15-role').value, industry: (sector || current.industry || '').slice(0, 80), region: 'US', timezone: current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
+-        delivery_time: cleanTime(current.delivery_time), delivery_channel: ['app', 'email', 'telegram'].includes(current.delivery_channel) ? current.delivery_channel : 'app', brief_length: [5, 10, 15].includes(current.brief_length) ? current.brief_length : 10,
++        role: $('#b15-role').value, industry: (sector || current.industry || '').slice(0, 80), region: 'US', timezone: slotData.timezone || current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
++        delivery_time: slotData.delivery_time, delivery_channel: ['app', 'email', 'telegram'].includes(current.delivery_channel) ? current.delivery_channel : 'app', brief_length: slotData.brief_length,
+         interests: strings(current.interests, 20, 40, /^[a-z0-9_-]+$/), blocked_topics: strings(current.blocked_topics, 30, 80), muted_sources: strings(current.muted_sources, 50, 120),
+-        city, state, sector: sector.slice(0, 80), decisions, depth, cadence, never_show: strings(current.never_show, 30, 40, /^[a-z0-9_-]+$/),
++        city, state, sector: sector.slice(0, 80), decisions, depth, cadence, brief_slots: slotData.brief_slots, never_show: strings(current.never_show, 30, 40, /^[a-z0-9_-]+$/),
+       }) });
+       tuning = false; await fetchBrief();
+     } catch (error) { err.textContent = friendly(error.message); err.hidden = false; event.target.disabled = false; }
+@@ -423,7 +465,7 @@
+     const timer = setInterval(() => { if (!root.isConnected) hooks?.dispose(); else flushUsage(); }, 15000);
+     hooks = { dispose() {
+       document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVisibility); removeEventListener('pagehide', onHide);
+-      clearInterval(timer); clearTimeout(toastTimer); document.body.classList.remove('bx-lock'); if (canListen) speechSynthesis.cancel(); flushUsage(); hooks = null;
++      clearInterval(timer); clearTimeout(toastTimer); clearTimeout(slotTimer); document.body.classList.remove('bx-lock'); if (canListen) speechSynthesis.cancel(); flushUsage(); hooks = null;
+     } };
+     document.addEventListener('keydown', onKey); document.addEventListener('visibilitychange', onVisibility); addEventListener('pagehide', onHide);
+   }
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/config.js bs/Binglesignal-main/public/config.js
+--- base/Binglesignal-main/public/config.js	2026-12-08 11:27:17.000000000 +0000
++++ bs/Binglesignal-main/public/config.js	2026-12-13 16:27:27.858856233 +0000
+@@ -62,6 +62,9 @@
+  supabaseUrl:'https://bpgstmqbbvvlibgcssvq.supabase.co',
+  supabaseKey:'sb_publishable_A6eZtpdfkTkpID-kwzpW5w_edwnLOxa', // public "publishable" key: safe to publish. NEVER paste a service_role key here.
+  turnstileSiteKey:'0x4AAAAAAF1xufF2REJahy8J', // public Cloudflare Turnstile site key; set after adding CAPTCHA in Supabase Auth.
++ // Where publisher logos come from. Default: Google's favicon service ({d} becomes the publisher's domain). To host them yourself (nothing leaves your site):
++ // run  node scripts/fetch-logos.mjs  once, commit public/logos/, then change this line to  logoBase:'/logos/{d}.png',
++ logoBase:'https://www.google.com/s2/favicons?sz=64&domain={d}',
+  readCap:200,  // stories in READ (same for every subscriber: there is one plan)
+  watchCap:200,  // videos in WATCH
+  company:'BingleSignal',
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/home.js bs/Binglesignal-main/public/home.js
+--- base/Binglesignal-main/public/home.js	2026-12-11 03:53:50.000000000 +0000
++++ bs/Binglesignal-main/public/home.js	2026-12-13 11:27:34.233071974 +0000
+@@ -1,3 +1,4 @@
++import {avatar} from './icons.js';
+ import {LBL,ENTSPT,EUROPE,QUICK,cname} from './taxonomy.js';
+ import {P,savePrefs,openGeo,openInterests,toggleInterest,tune,esc,openAuth} from './app.js';
+ import {plural,cleanHeadline,dropRepeats,sentences,hostOf} from './textfmt.js';
+@@ -10,7 +11,7 @@
+ short=(s,n)=>s.length>n?s.slice(0,n-1).replace(/\s+\S*$/,'')+'…':s,
+ // Small source badge: the first letter on a quiet tile. It used to ask our server for the publisher's icon (/api/logo), which cost the free Worker plan 10 to 25
+ // requests for every new visitor. A letter costs nothing, loads instantly and never leaves the page.
+-logo=a=>`<span class="lg" aria-hidden="true">${esc((a.s||'?').trim().charAt(0).toUpperCase())}</span>`,
++logo=a=>avatar(a.s,'sm',{url:a.u}),
+ meta=a=>logo(a)+esc(a.s)+' · '+ago(a.d)+(a.n>1?' · '+plural(a.n,'source'):''),
+ nxt=()=>{const n=new Date(),x=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),Math.floor(n.getUTCHours()/6)*6+6,7);return Math.max(1,Math.round((x-n)/36e5))},
+ BASE=['startups','ai','tech','business','markets','fintech','smallbiz','cyber','policy','world','science','auto','health','climate','trending','sports','media'],
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/icons.js bs/Binglesignal-main/public/icons.js
+--- base/Binglesignal-main/public/icons.js	2026-12-10 02:27:42.000000000 +0000
++++ bs/Binglesignal-main/public/icons.js	2026-12-13 11:27:26.488752804 +0000
+@@ -1,5 +1,6 @@
+ // BingleSignal icons, topic themes and source badges. Everything is drawn inline (SVG and CSS): zero network requests, works offline, follows the light and dark theme.
+ import { CATS } from './taxonomy.js';
++import { logoDomain, logoUrl } from './logos.js';
+ 
+ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+ 
+@@ -111,4 +112,12 @@
+   const words = String(name || '?').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+   return ((words[0]?.[0] || '?') + (words[1]?.[0] || words[0]?.[1] || '')).toUpperCase();
+ };
+-export const avatar = (name, cls = '') => `<span class="av${cls ? ` ${esc(cls)}` : ''}" style="--h:${hueOf(name)}" aria-hidden="true">${esc(initials(name))}</span>`;
++// A source badge: the publisher's real logo when we can find it, with the coloured monogram underneath as the fallback.
++// opts: { url } the article link (used when the name is not one we know), { video: true } for a YouTube channel, { domain } to force one.
++export const avatar = (name, cls = '', opts = {}) => {
++  const domain = opts.domain || logoDomain(name, opts.url, opts);
++  const img = domain ? `<img src="${esc(logoUrl(domain))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false">` : '';
++  return `<span class="av${domain ? ' has-logo' : ''}${cls ? ` ${esc(cls)}` : ''}" style="--h:${hueOf(name)}" aria-hidden="true">${esc(initials(name))}${img}</span>`;
++};
++// A logo that fails to load (blocked, offline, no favicon) is removed so the monogram shows. Error events do not bubble, so listen in the capture phase.
++if (typeof document !== 'undefined') document.addEventListener('error', (e) => { const t = e.target; if (t?.tagName === 'IMG' && t.closest?.('.av')) t.remove(); }, true);
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/logos.js bs/Binglesignal-main/public/logos.js
+--- base/Binglesignal-main/public/logos.js	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/public/logos.js	2026-12-13 16:27:37.683706103 +0000
+@@ -0,0 +1,69 @@
++// Publisher logos next to every source name.
++// The browser loads a small favicon straight from a favicon service: no Worker request, no cost to you. If the logo is missing or blocked, the coloured
++// monogram underneath simply stays visible (icons.js removes a broken image). To serve the logos yourself instead (more private, nothing leaves your site):
++//   node scripts/fetch-logos.mjs        then set  logoBase: '/logos/{d}.png'  in public/config.js
++const DEFAULT_BASE = 'https://www.google.com/s2/favicons?sz=64&domain={d}';
++
++// Names that must match the WHOLE name (short names would otherwise match half the alphabet).
++const EXACT = {
++  ap: 'apnews.com', apnews: 'apnews.com', associatedpress: 'apnews.com', wsj: 'wsj.com', ft: 'ft.com', npr: 'npr.org', pbs: 'pbs.org', nyt: 'nytimes.com', cnet: 'cnet.com',
++  time: 'time.com', stat: 'statnews.com', sec: 'sec.gov', abc: 'abcnews.go.com', cbs: 'cbsnews.com', nbc: 'nbcnews.com', fox: 'foxnews.com', cnn: 'cnn.com', bbc: 'bbc.com',
++  hackernews: 'news.ycombinator.com', ycombinator: 'ycombinator.com', hn: 'news.ycombinator.com', economist: 'economist.com', guardian: 'theguardian.com', verge: 'theverge.com',
++};
++// Names that START with these (so "Bloomberg Technology", "BBC Business", "CNBC Television" all resolve). Only distinctive brands belong here.
++const PREFIX = {
++  bbc: 'bbc.com', cnn: 'cnn.com', npr: 'npr.org', wsj: 'wsj.com', pbs: 'pbs.org', nyt: 'nytimes.com',
++  bloomberg: 'bloomberg.com', reuters: 'reuters.com', cnbc: 'cnbc.com', thehill: 'thehill.com', hill: 'thehill.com', usatoday: 'usatoday.com', foxnews: 'foxnews.com', foxbusiness: 'foxbusiness.com',
++  nbcnews: 'nbcnews.com', cbsnews: 'cbsnews.com', abcnews: 'abcnews.go.com', pbsnewshour: 'pbs.org', nytimes: 'nytimes.com', newyorktimes: 'nytimes.com', washingtonpost: 'washingtonpost.com',
++  politico: 'politico.com', axios: 'axios.com', techcrunch: 'techcrunch.com', theverge: 'theverge.com', wired: 'wired.com', arstechnica: 'arstechnica.com', engadget: 'engadget.com',
++  fortune: 'fortune.com', forbes: 'forbes.com', businessinsider: 'businessinsider.com', insider: 'businessinsider.com', financialtimes: 'ft.com', theguardian: 'theguardian.com',
++  theeconomist: 'economist.com', marketwatch: 'marketwatch.com', barrons: 'barrons.com', yahoofinance: 'finance.yahoo.com', yahoonews: 'news.yahoo.com', statnews: 'statnews.com',
++  mittechnologyreview: 'technologyreview.com', technologyreview: 'technologyreview.com', venturebeat: 'venturebeat.com', zdnet: 'zdnet.com', theinformation: 'theinformation.com',
++  semafor: 'semafor.com', vox: 'vox.com', theatlantic: 'theatlantic.com', newyorker: 'newyorker.com', newsweek: 'newsweek.com', aljazeera: 'aljazeera.com', skynews: 'news.sky.com',
++  euronews: 'euronews.com', france24: 'france24.com', telegraph: 'telegraph.co.uk', independent: 'independent.co.uk', thewallstreetjournal: 'wsj.com', wallstreetjournal: 'wsj.com',
++  federalreserve: 'federalreserve.gov', whitehouse: 'whitehouse.gov', sciencenews: 'sciencenews.org', scientificamerican: 'scientificamerican.com', nature: 'nature.com',
++  thenextweb: 'thenextweb.com', gizmodo: 'gizmodo.com', mashable: 'mashable.com', techradar: 'techradar.com', cointelegraph: 'cointelegraph.com', coindesk: 'coindesk.com',
++  theblock: 'theblock.co', protocol: 'protocol.com', hbr: 'hbr.org', harvardbusinessreview: 'hbr.org', inc: 'inc.com', entrepreneur: 'entrepreneur.com', fastcompany: 'fastcompany.com',
++  seekingalpha: 'seekingalpha.com', investopedia: 'investopedia.com', morningstar: 'morningstar.com', thestreet: 'thestreet.com', realclear: 'realclearpolitics.com', thedispatch: 'thedispatch.com',
++  nbcbayarea: 'nbcbayarea.com', wbaltv: 'wbaltv.com', wsbtv: 'wsbtv.com', wral: 'wral.com', latimes: 'latimes.com', losangelestimes: 'latimes.com', chicagotribune: 'chicagotribune.com',
++  bostonglobe: 'bostonglobe.com', sfchronicle: 'sfchronicle.com', houstonchronicle: 'houstonchronicle.com', dallasnews: 'dallasnews.com', seattletimes: 'seattletimes.com',
++};
++// Links that point at an aggregator or a video site say nothing about the publisher.
++const NOT_A_PUBLISHER = new Set(['news.google.com', 'google.com', 'feedproxy.google.com', 'youtube.com', 'youtu.be', 'bit.ly', 't.co', 'flipboard.com', 'msn.com', 'news.yahoo.com.invalid']);
++const SECOND_LEVEL = new Set(['co', 'com', 'org', 'gov', 'ac', 'net', 'edu']);
++
++export const norm = (name) => String(name || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
++
++export function hostDomain(url) {
++  try {
++    const u = new URL(String(url));
++    if (!/^https?:$/.test(u.protocol)) return '';
++    let host = u.hostname.toLowerCase().replace(/^(www|m|amp|mobile)\./, '');
++    if (!host.includes('.') || /^\d+(\.\d+){3}$/.test(host) || NOT_A_PUBLISHER.has(host)) return '';
++    const parts = host.split('.');
++    if (parts.length > 2) {
++      const tld = parts[parts.length - 1], sld = parts[parts.length - 2];
++      host = tld.length === 2 && SECOND_LEVEL.has(sld) ? parts.slice(-3).join('.') : parts.slice(-2).join('.');
++    }
++    return NOT_A_PUBLISHER.has(host) ? '' : host;
++  } catch { return ''; }
++}
++
++// The publisher's domain for a source name (and, if the name is unknown, for the article link). '' means "no logo": the monogram is used.
++export function logoDomain(name, url = '', { video = false } = {}) {
++  const n = norm(name), bare = n.replace(/^the/, '');
++  if (EXACT[n] || EXACT[bare]) return EXACT[n] || EXACT[bare];
++  if (PREFIX[n] || PREFIX[bare]) return PREFIX[n] || PREFIX[bare];
++  let best = '';
++  for (const key of Object.keys(PREFIX)) if ((n.startsWith(key) || bare.startsWith(key)) && key.length > best.length) best = key;
++  if (best) return PREFIX[best];
++  return video ? '' : hostDomain(url);   // a YouTube link says nothing about the channel's own site
++}
++
++export function logoUrl(domain) {
++  const base = (typeof globalThis !== 'undefined' && globalThis.BS?.logoBase) || DEFAULT_BASE;
++  return base.includes('{d}') ? base.replace('{d}', encodeURIComponent(domain)) : base + encodeURIComponent(domain);
++}
++
++// Every domain we know by name (used by scripts/fetch-logos.mjs to download the logos once and host them yourself).
++export const KNOWN_DOMAINS = [...new Set([...Object.values(EXACT), ...Object.values(PREFIX)])].sort();
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/onboarding.js bs/Binglesignal-main/public/onboarding.js
+--- base/Binglesignal-main/public/onboarding.js	2026-12-11 03:53:50.000000000 +0000
++++ bs/Binglesignal-main/public/onboarding.js	2026-12-16 15:42:34.038734170 +0000
+@@ -1,3 +1,4 @@
++import { slotsFieldsHTML, readSlots } from './slots-ui.js';
+ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+ }[char]));
+@@ -37,7 +38,7 @@
+         <label>3. Where you operate<select name="region">${[['US','United States'],['GB','United Kingdom'],['EU','Europe'],['GL','Global']].map(([value,label])=>`<option value="${value}"${profile.region===value?' selected':''}>${label}</option>`).join('')}</select></label>
+         <label>4. Watchlist <small>One per line: company:, person:, regulator:, or keyword: — up to ${limit} entries on your plan.</small><textarea name="watchlist" rows="4" placeholder="company: Acme&#10;regulator: SEC">${escapeHtml(watchlist.map(item => `${item.kind}: ${item.term}`).join('\n'))}</textarea></label>
+         <label>5. Never show me <small>Enter topics and source names, one per line.</small><textarea name="blocked_topics" rows="3">${escapeHtml(lines(profile.blocked_topics))}</textarea><textarea name="muted_sources" rows="3" aria-label="Muted sources" placeholder="Source names to mute">${escapeHtml(lines(profile.muted_sources))}</textarea></label>
+-        <label>6. Delivery preferences<div class="email-settings"><label>Time zone<input name="timezone" required maxlength="64" value="${escapeHtml(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}"></label><label>Time<input name="delivery_time" type="time" step="900" required value="${escapeHtml(String(profile.delivery_time || '07:00').slice(0,5))}"></label><label>Brief length<select name="brief_length">${[5,10,15].map(value=>`<option value="${value}"${Number(profile.brief_length)===value?' selected':''}>${value} minutes</option>`).join('')}</select></label><label>Channel<select name="delivery_channel">${['app','email','telegram'].map(value=>`<option value="${value}"${profile.delivery_channel===value?' selected':''}>${value==='app'?'In the app':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><div id="telegram-link-panel" ${profile.delivery_channel === 'telegram' ? '' : 'hidden'}><p>To link Telegram, create a one-time code and send it to the BingleSignal bot. The code expires after 10 minutes.</p><button class="btn" type="button" id="telegram-link-button">Create one-time Telegram code</button><p id="telegram-link-message" class="email-message" role="status"></p></div></div></label>
++        <label>6. Delivery preferences<div class="email-settings"><label>Time zone<input name="timezone" required maxlength="64" value="${escapeHtml(profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}"></label>${slotsFieldsHTML(profile, { withZone: false })}<label>Channel<select name="delivery_channel">${['app','email','telegram'].map(value=>`<option value="${value}"${profile.delivery_channel===value?' selected':''}>${value==='app'?'In the app':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><div id="telegram-link-panel" ${profile.delivery_channel === 'telegram' ? '' : 'hidden'}><p>To link Telegram, create a one-time code and send it to the BingleSignal bot. The code expires after 10 minutes.</p><button class="btn" type="button" id="telegram-link-button">Create one-time Telegram code</button><p id="telegram-link-message" class="email-message" role="status"></p></div></div></label>
+         <p id="onboarding-message" class="email-message" role="status"></p><button class="btn fill" type="submit">Save my preferences</button><button class="btn" type="button" id="skip-onboarding">Skip for now</button>
+       </form>`;
+     const form = root.querySelector('#profile-form');
+@@ -66,14 +67,17 @@
+       const watchlistLines = String(data.get('watchlist') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+       const blockedTopics = String(data.get('blocked_topics') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+       const mutedSources = String(data.get('muted_sources') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
++      const slots = readSlots(form);
+       const profileBody = {
+         role: data.get('role'),
+         industry: data.get('industry'),
+         region: data.get('region'),
+         timezone: data.get('timezone'),
+-        delivery_time: data.get('delivery_time'),
++        delivery_time: slots.delivery_time,
++        brief_slots: slots.brief_slots,
++        cadence: slots.cadence,
+         delivery_channel: data.get('delivery_channel'),
+-        brief_length: Number(data.get('brief_length')),
++        brief_length: slots.brief_length,
+         interests: profile.interests || [],
+         blocked_topics: blockedTopics,
+         muted_sources: mutedSources,
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/privacy.html bs/Binglesignal-main/public/privacy.html
+--- base/Binglesignal-main/public/privacy.html	2026-12-06 04:44:12.000000000 +0000
++++ bs/Binglesignal-main/public/privacy.html	2026-12-13 16:27:27.857504546 +0000
+@@ -41,7 +41,7 @@
+ <h2>What we collect</h2><ul><li><b>Account details:</b> your name, email address and how you signed in (Google, or email and password).</li><li><b>Your preferences:</b> the geographies and interests you choose.</li><li><b>Your activity in the app:</b> what you like, save, hide or open, and how long you watch a video. We use this to learn what is useful to you.</li><li><b>Technical data:</b> IP address and device information processed by our hosting provider for security and delivery, and small files in your browser storage that keep you signed in and remember your settings.</li></ul>
+ <h2>How we use it</h2><p>To sign you in, build and rank your personal READ and WATCH feeds, keep the service secure and improve our ranking. We do not sell your personal data, we do not show third-party advertising, and we do not use advertising trackers.</p>
+ <h2>Email Summariser beta</h2><p><b>The email beta is currently paused: no mailboxes are being read or summarised.</b> If you connected Gmail or Outlook, the beta uses read-only OAuth permissions that allow access to email content. When you request a summary and separately consent, selected inbox message text, subject, sender and received time are sent to the AI summarisation endpoint configured for the beta. The endpoint processes this text to generate your report. Do not request a summary unless you are comfortable with this processing. BingleSignal does not store raw message bodies, but stores generated summaries and job status for up to 30 days. Disconnecting the mailbox deletes its associated summary jobs and generated summaries; you can also revoke access in your Google or Microsoft account. Metadata sync and scheduled fixture reports do not contain email content and are not AI summaries.</p>
+-<h2>Who processes it for us</h2><ul><li><b>Supabase</b> - sign-in and database (your account, preferences, activity, encrypted mailbox tokens, and generated email summaries).</li><li><b>Cloudflare</b> - hosting, delivery, the Turnstile robot check on sign-up and email-beta processing.</li><li><b>Google</b> - "Continue with Google" sign-in and Gmail mailbox access when you connect Gmail.</li><li><b>Microsoft</b> - Outlook mailbox access when you connect a Microsoft account.</li><li><b>DeepSeek</b> (a China-based AI company) - writes the short summaries of public news articles and the notes on videos. It receives only public article and video text (headlines, excerpts, public article text, descriptions), never your account details, preferences or activity. The summaries are written by AI and are not edited by a person before you see them, so AI can make mistakes; every item links to its original source. If the email beta is switched back on, the email text you select for a summary is also sent to DeepSeek.</li><li><b>PayPal</b> - processes subscription payments made with PayPal. BingleSignal never sees your PayPal login or card details.</li><li><b>YouTube</b> - videos play in YouTube's embedded player (privacy-enhanced mode). Watching a video is also subject to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li><li><b>Yahoo Finance</b> - our server fetches delayed index levels (such as the S&P 500, Nasdaq and Dow Jones) for the Markets panel. Your browser never contacts Yahoo and no personal data is sent.</li><li><b>DuckDuckGo</b> - our server fetches the small logos of news websites from DuckDuckGo's public icon service and keeps a copy. Your browser only talks to BingleSignal and no personal data is sent.</li><li><b>GitHub</b> - builds our feeds automatically. It never receives your personal data.</li></ul>
++<h2>Who processes it for us</h2><ul><li><b>Supabase</b> - sign-in and database (your account, preferences, activity, encrypted mailbox tokens, and generated email summaries).</li><li><b>Cloudflare</b> - hosting, delivery, the Turnstile robot check on sign-up and email-beta processing.</li><li><b>Google</b> - "Continue with Google" sign-in and Gmail mailbox access when you connect Gmail.</li><li><b>Microsoft</b> - Outlook mailbox access when you connect a Microsoft account.</li><li><b>DeepSeek</b> (a China-based AI company) - writes the short summaries of public news articles and the notes on videos. It receives only public article and video text (headlines, excerpts, public article text, descriptions), never your account details, preferences or activity. The summaries are written by AI and are not edited by a person before you see them, so AI can make mistakes; every item links to its original source. If the email beta is switched back on, the email text you select for a summary is also sent to DeepSeek.</li><li><b>PayPal</b> - processes subscription payments made with PayPal. BingleSignal never sees your PayPal login or card details.</li><li><b>Google favicon service</b> - to show each publisher's small logo next to its name, your browser asks Google for that publisher's site icon. Google sees which icon was requested and your IP address and browser details, never your account or what you read. (We can host the logos ourselves instead; see the setting <code>logoBase</code>.)</li><li><b>YouTube</b> - videos play in YouTube's embedded player (privacy-enhanced mode). Watching a video is also subject to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li><li><b>Yahoo Finance</b> - our server fetches delayed index levels (such as the S&P 500, Nasdaq and Dow Jones) for the Markets panel. Your browser never contacts Yahoo and no personal data is sent.</li><li><b>DuckDuckGo</b> - our server fetches the small logos of news websites from DuckDuckGo's public icon service and keeps a copy. Your browser only talks to BingleSignal and no personal data is sent.</li><li><b>GitHub</b> - builds our feeds automatically. It never receives your personal data.</li></ul>
+ <h2>Third-party content</h2><p>Headlines, summaries, posts and videos come from publishers, communities and creators. Every item links to its original source, whose own policies apply once you leave our site.</p>
+ <h2>How long we keep it</h2><p>Until you delete your account. You can ask us to delete your data at any time, and you can clear the data stored in your browser through your browser settings.</p>
+ <h2>Google API data</h2><p>BingleSignal's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.</p>
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/slots-ui.js bs/Binglesignal-main/public/slots-ui.js
+--- base/Binglesignal-main/public/slots-ui.js	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/public/slots-ui.js	2026-12-17 08:44:48.187555897 +0000
+@@ -0,0 +1,53 @@
++// The "Your daily briefs" part of both settings forms, and the calendar file that makes the times show up in Google, Apple or Outlook calendar.
++import { icon } from './icons.js';
++
++const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
++export const t12 = (hhmm) => { const [h, m] = String(hhmm || '07:00').split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
++const DEFAULTS = { morning: { on: true, time: '07:00', minutes: 15 }, evening: { on: true, time: '18:00', minutes: 15 } };
++const ZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu', 'America/Toronto', 'America/Vancouver',
++  'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Asia/Singapore', 'Asia/Tokyo', 'Australia/Sydney'];
++
++export function slotsFieldsHTML(profile = {}, { withZone = true } = {}) {
++  const slots = profile.brief_slots || DEFAULTS;
++  const row = (key, name, ic, s = DEFAULTS[name]) => `<div class="slot-row"><label class="slot-on"><input type="checkbox" id="sl-${key}-on"${s.on ? ' checked' : ''}><span>${icon(ic, 17)}${name === 'morning' ? 'Morning' : 'Evening'} brief</span></label>
++<label class="slot-f">Ready at<input type="time" id="sl-${key}-time" step="900" value="${esc(s.time)}"></label>
++<label class="slot-f">Length<select id="sl-${key}-min">${[5, 15, 30].map((m) => `<option value="${m}"${m === s.minutes ? ' selected' : ''}>${m} minutes</option>`).join('')}</select></label></div>`;
++  const zone = profile.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York';
++  return `<fieldset class="slots b15-f"><legend class="lab">Your daily briefs</legend>
++<p class="slot-note">Choose when each brief is ready and how long it should take. It is built for exactly that time in your time zone, so your ${'morning'} brief is the 7:00 AM brief all day, and your evening brief arrives on the minute.</p>
++${row('m', 'morning', 'sun', slots.morning)}${row('e', 'evening', 'moon', slots.evening)}
++${withZone ? `<label class="slot-f slot-tz">Time zone<input id="sl-tz" list="sl-zones" value="${esc(zone)}" autocomplete="off"><datalist id="sl-zones">${ZONES.map((z) => `<option value="${z}">`).join('')}</datalist></label>` : ''}</fieldset>`;
++}
++
++// Read the two rows back out of a form. Also returns the older single-time fields that other parts of the system still use.
++export function readSlots(root) {
++  const get = (id) => root.querySelector(`#${id}`);
++  const one = (key, fallback) => {
++    const time = get(`sl-${key}-time`)?.value || '';
++    return { on: get(`sl-${key}-on`) ? !!get(`sl-${key}-on`).checked : true, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : fallback, minutes: [5, 15, 30].includes(Number(get(`sl-${key}-min`)?.value)) ? Number(get(`sl-${key}-min`).value) : 15 };
++  };
++  const slots = { morning: one('m', '07:00'), evening: one('e', '18:00') };
++  const on = ['morning', 'evening'].filter((n) => slots[n].on);
++  const first = slots[on[0] || 'morning'];
++  return { brief_slots: slots, timezone: (get('sl-tz')?.value || '').trim() || undefined, cadence: on, delivery_time: first.time, brief_length: [5, 10, 15].includes(first.minutes) ? first.minutes : 15 };
++}
++
++// A calendar file with a repeating daily event for each brief that is switched on.
++export function icsFor(slots, zone, link = 'https://binglesignal.com/#/me/brief') {
++  const pad = (n) => String(n).padStart(2, '0'), now = new Date();
++  const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`, stamp = now.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
++  const event = (name, s) => {
++    if (!s?.on) return null;
++    const [h, m] = s.time.split(':').map(Number), end = h * 60 + m + s.minutes;
++    return ['BEGIN:VEVENT', `UID:bingle-${name}@binglesignal.com`, `DTSTAMP:${stamp}`, `DTSTART;TZID=${zone}:${ymd}T${pad(h)}${pad(m)}00`, `DTEND;TZID=${zone}:${ymd}T${pad(Math.floor(end / 60) % 24)}${pad(end % 60)}00`,
++      'RRULE:FREQ=DAILY', `SUMMARY:BingleSignal ${name} brief (${s.minutes} min)`, `DESCRIPTION:Open your brief: ${link}`, `URL:${link}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Your brief is ready', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].join('\r\n');
++  };
++  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BingleSignal//Briefs//EN', 'CALSCALE:GREGORIAN', `X-WR-TIMEZONE:${zone}`, event('morning', slots.morning), event('evening', slots.evening), 'END:VCALENDAR'].filter(Boolean).join('\r\n') + '\r\n';
++}
++export function downloadIcs(slots, zone) {
++  const a = document.createElement('a');
++  a.href = URL.createObjectURL(new Blob([icsFor(slots, zone)], { type: 'text/calendar' }));
++  a.download = 'bingle-signal-briefs.ics';
++  document.body.appendChild(a); a.click(); a.remove();
++  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
++}
+diff -ruN -x node_modules -x .git base/Binglesignal-main/public/ui.css bs/Binglesignal-main/public/ui.css
+--- base/Binglesignal-main/public/ui.css	2026-12-12 03:25:24.000000000 +0000
++++ bs/Binglesignal-main/public/ui.css	2026-12-15 14:20:49.211023854 +0000
+@@ -14,6 +14,10 @@
+ .av{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;font:700 10.5px/1 var(--ff);letter-spacing:.02em;background:hsl(var(--h) 34% 24%);color:hsl(var(--h) 72% 85%)}
+ [data-theme="light"] .av{background:hsl(var(--h) 56% 90%);color:hsl(var(--h) 58% 27%)}
+ .av.lg{width:34px;height:34px;border-radius:10px;font-size:12.5px}
++.av.sm{width:18px;height:18px;border-radius:5px;font-size:8px}
++.av{position:relative;overflow:hidden}
++.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:3px;box-sizing:border-box;background:#fff;border-radius:inherit}
++.av.sm img{padding:2px}
+ 
+ /* ---------- toast ---------- */
+ .toast{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));z-index:95;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 32px);padding:11px 16px;border-radius:14px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);box-shadow:0 18px 40px -16px var(--sh);font-size:14.5px;font-weight:500;transform:translate(-50%,0);animation:toastIn .22s ease-out}
+@@ -197,3 +201,16 @@
+ @media (max-width:980px){.lp-hero{grid-template-columns:1fr;gap:24px;padding-top:18px}.lp-trust{grid-template-columns:1fr 1fr}.lp-steps,.lp-feats{grid-template-columns:1fr}.lp{gap:40px;padding-top:30px}}
+ @media (max-width:520px){.lp-trust{grid-template-columns:1fr}.lp-pre-body{grid-template-columns:1fr;justify-items:center}.lp-list{width:100%}.lp-price{padding:22px}}
+ @media (prefers-reduced-motion:reduce){.rc,.wc,.wc-th img,.wc-play,.toast{transition:none!important;animation:none!important}}
++
++/* ---------- daily brief times (settings forms) ---------- */
++.slots{grid-column:1/-1;display:grid;gap:12px;border:1px solid var(--ln);border-radius:16px;padding:16px;background:var(--s1)}
++.slots legend{padding:0 8px;font-weight:700}
++.slot-note{color:var(--mu);font-size:14px;line-height:1.5;margin:0}
++.slot-row{display:grid;grid-template-columns:minmax(170px,1.2fr) minmax(130px,1fr) minmax(130px,1fr);gap:10px 14px;align-items:end;padding:12px;border:1px solid var(--ln);border-radius:14px;background:var(--s2)}
++.slot-on{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px}
++.slot-on input{width:20px;height:20px;accent-color:var(--gd)}
++.slot-on .ic{color:var(--gd);margin-right:6px}
++.slot-f{display:grid;gap:5px;color:var(--mu);font-size:12.5px;font-weight:600}
++.slot-f input,.slot-f select{min-height:44px;padding:0 12px;border:1px solid var(--ln);border-radius:12px;background:var(--s1);color:var(--tx);font:500 15px var(--ff)}
++.slot-tz input{width:100%}
++@media (max-width:640px){.slot-row{grid-template-columns:1fr 1fr}.slot-on{grid-column:1/-1}}
+diff -ruN -x node_modules -x .git base/Binglesignal-main/scripts/fetch-logos.mjs bs/Binglesignal-main/scripts/fetch-logos.mjs
+--- base/Binglesignal-main/scripts/fetch-logos.mjs	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/scripts/fetch-logos.mjs	2026-12-13 16:27:27.861504547 +0000
+@@ -0,0 +1,24 @@
++// Download every publisher logo once, so the site serves them itself (nothing is requested from Google while people browse).
++//   node scripts/fetch-logos.mjs
++// then commit public/logos/ and change the line in public/config.js to:  logoBase:'/logos/{d}.png',
++// Run it again any time to add logos for new sources. It never overwrites a logo you replaced by hand.
++import { mkdir, writeFile, access } from 'node:fs/promises';
++import { KNOWN_DOMAINS } from '../public/logos.js';
++
++const extra = process.argv.slice(2);                       // node scripts/fetch-logos.mjs example.com another.org
++const domains = [...new Set([...KNOWN_DOMAINS, ...extra])];
++await mkdir(new URL('../public/logos/', import.meta.url), { recursive: true });
++let saved = 0, skipped = 0, failed = [];
++for (const domain of domains) {
++  const file = new URL(`../public/logos/${domain}.png`, import.meta.url);
++  try { await access(file); skipped++; continue; } catch { /* not there yet */ }
++  try {
++    const res = await fetch(`https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`);
++    const type = res.headers.get('content-type') || '';
++    const bytes = Buffer.from(await res.arrayBuffer());
++    if (!res.ok || !type.startsWith('image/') || bytes.length < 300) throw new Error(`${res.status} ${type} ${bytes.length}b`);
++    await writeFile(file, bytes); saved++;
++  } catch (error) { failed.push(`${domain} (${error.message})`); }
++}
++console.log(`logos saved: ${saved}, already there: ${skipped}, failed: ${failed.length}`);
++if (failed.length) console.log('no logo for: ' + failed.join(', '));
+diff -ruN -x node_modules -x .git base/Binglesignal-main/supabase/018_brief_slots.sql bs/Binglesignal-main/supabase/018_brief_slots.sql
+--- base/Binglesignal-main/supabase/018_brief_slots.sql	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/supabase/018_brief_slots.sql	2026-12-15 07:46:09.638967308 +0000
+@@ -0,0 +1,4 @@
++-- 018: morning and evening brief times. Safe to run twice. Run it in the Supabase SQL editor.
++-- Each person saves { morning: { on, time, minutes }, evening: { on, time, minutes } } in their own time zone. Until this is run the app still works:
++-- the times simply are not saved, and everyone gets the default 7:00 AM and 6:00 PM briefs.
++alter table public.user_profile_v2 add column if not exists brief_slots jsonb;
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/src/briefing.js bs/Binglesignal-main/worker/src/briefing.js
+--- base/Binglesignal-main/worker/src/briefing.js	2026-12-10 12:25:40.000000000 +0000
++++ bs/Binglesignal-main/worker/src/briefing.js	2026-12-15 07:46:09.689112205 +0000
+@@ -4,6 +4,7 @@
+ import { composeBrief, ROLE_TEMPLATES, ROLE_ALIASES, DECISIONS, MODES, modeForHour, BRIEF_MINUTES, US_STATES } from './ranking.js';
+ import { swrText, kvStream, kvJson, memoGet, memoSet } from './edge-cache.js';
+ import { allowAction } from './local-limit.js';
++import { normalizeSlots, parseSlots, legacyFields, slotStatus, chooseSlot, safeZone } from './slots.js';
+ 
+ const json = (body, status = 200) =>
+   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+@@ -209,19 +210,23 @@
+   return memoSet('brief-pool', { clusters: parsed.clusters, notes: new Map(parsed.notes) }, BRIEF_MEMO_SECONDS);
+ }
+ 
++// The saved morning/evening times live in their own column (supabase/018_brief_slots.sql). Until that file has been run this quietly returns null and the defaults apply.
++async function loadSlotsRaw(env, uid) {
++  try { const r = await rows(env, `/rest/v1/user_profile_v2?user_id=eq.${uid}&select=brief_slots&limit=1`); return r?.[0]?.brief_slots || null; } catch { return null; }
++}
++
+ async function serveBrief(req, env, context, url, ctx) {
+   const now = new Date();
+-  const wanted = Number(url.searchParams.get('minutes') || 15);
+-  const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
+   const uid = encodeURIComponent(context.user.id);
+-  let pool, profiles, watchlist, feedback, previous;
++  let pool, profiles, watchlist, feedback, previous, rawSlots;
+   try {
+-    [pool, profiles, watchlist, feedback, previous] = await Promise.all([
++    [pool, profiles, watchlist, feedback, previous, rawSlots] = await Promise.all([
+       loadBriefPool(req, env, ctx, now),
+       profileRows(env, `user_id=eq.${uid}&limit=1`),
+       rows(env, `/rest/v1/watchlists?user_id=eq.${uid}&select=kind,term&limit=50`),
+       rows(env, `/rest/v1/feedback?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=story_id,signal,source&limit=500`),
+       rows(env, `/rest/v1/editions?user_id=eq.${uid}&created_at=gte.${encodeURIComponent(new Date(now.getTime() - 3 * 864e5).toISOString())}&select=items&limit=20`),
++      loadSlotsRaw(env, uid),
+     ]);
+   } catch (error) {
+     console.error('brief: could not load data:', error?.message || error);
+@@ -231,19 +236,32 @@
+   const hidden = new Set(feedback.filter((f) => ['dislike', 'less_like', 'skip'].includes(f.signal)).map((f) => f.story_id));
+   const mutedSources = feedback.filter((f) => f.signal === 'mute_source' && f.source).map((f) => f.source);
+   const requestedMode = url.searchParams.get('mode');
+-  const mode = MODES[requestedMode] ? requestedMode : modeForHour(hourIn(profile.timezone, now.getTime()));
++  // Morning / evening briefs: "slot=auto" is the latest brief that has already arrived today, "slot=morning|evening" a specific one, no slot (or "now") a live brief.
++  // A slot brief is built as of that exact moment in the person's own time zone, so it does not change during the day.
++  const zone = safeZone(profile.timezone);
++  const slotList = slotStatus(normalizeSlots(rawSlots, profile), zone, now.getTime());
++  const chosen = chooseSlot(slotList, url.searchParams.get('slot'));
++  const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
++  const slotsOut = slotList.map((x) => ({ name: x.name, on: x.on, time: x.time, minutes: x.minutes, state: x.state, at: new Date(x.at).toISOString(), next_at: new Date(x.next_at).toISOString() }));
++  const slotInfo = chosen ? { name: chosen.name, time: chosen.time, minutes: chosen.minutes, at: new Date(chosen.at).toISOString(), state: chosen.state } : { name: 'now' };
++  if (chosen && chosen.state === 'upcoming' && url.searchParams.get('preview') !== '1') {
++    return json({ brief: null, pending: true, slot: slotInfo, slots: slotsOut, timezone: zone, setup_complete: complete, generated_at: now.toISOString() });
++  }
++  const wanted = Number(url.searchParams.get('minutes') || chosen?.minutes || 15);
++  const minutes = BRIEF_MINUTES.includes(wanted) ? wanted : 15;
++  const asOf = chosen && chosen.state === 'ready' ? chosen.at : now.getTime();
++  const mode = chosen ? chosen.name : MODES[requestedMode] ? requestedMode : modeForHour(hourIn(profile.timezone, now.getTime()));
+   const brief = composeBrief({
+-    clusters: pool.clusters.filter((c) => !hidden.has(c.story_id)), notes: pool.notes,
++    clusters: pool.clusters.filter((c) => !hidden.has(c.story_id) && (!c.published_at || Date.parse(c.published_at) <= asOf)), notes: pool.notes,
+     profile: { ...profile, muted_sources: [...(profile.muted_sources || []), ...mutedSources] },
+     watchlist, recentlyShown: previous.flatMap((e) => (e.items || []).map((i) => i.story_id)).filter(Boolean),
+-    minutes, mode, now: now.getTime(),
++    minutes, mode, now: asOf,
+     filters: {
+       threads: (url.searchParams.get('threads') || '').split('|').map((t) => t.trim().slice(0, 40)).filter(Boolean).slice(0, 6),
+       confirmed: url.searchParams.get('confirmed') === '1', watch: url.searchParams.get('watch') === '1',
+     },
+   });
+-  const complete = !!((profile.city || profile.state) && (profile.decisions || []).length);
+-  return json({ brief, setup_complete: complete, generated_at: now.toISOString() });
++  return json({ brief, slot: slotInfo, slots: slotsOut, timezone: zone, setup_complete: complete, generated_at: now.toISOString() });
+ }
+ 
+ const WRITE_LIMITS = { '/api/feedback': 90, '/api/watchlist': 20, '/api/profile': 15, '/api/brief/event': 40, '/api/edition/event': 20, '/api/usage': 120 };
+@@ -327,12 +345,13 @@
+     return json({ metrics: metrics[0] || { completed_editions: 0, time_saved_minutes: 0 } });
+   }
+   if (url.pathname === '/api/profile' && req.method === 'GET') {
+-    const profiles = await profileRows(env, `user_id=eq.${encodeURIComponent(context.user.id)}&limit=1`);
+-    return json({ profile: profiles[0] || {
++    const uidp = encodeURIComponent(context.user.id);
++    const [profiles, rawSlots] = await Promise.all([profileRows(env, `user_id=eq.${uidp}&limit=1`), loadSlotsRaw(env, uidp)]);
++    return json({ profile: ((p) => ({ ...p, brief_slots: normalizeSlots(rawSlots, p) }))(profiles[0] || {
+       role: 'other', industry: '', region: 'US', timezone: 'America/New_York', delivery_time: '07:00',
+       delivery_channel: 'app', brief_length: 10, interests: [], blocked_topics: [], muted_sources: [],
+       city: '', state: '', sector: '', decisions: [], depth: 'balanced', cadence: ['morning', 'evening'], never_show: [],
+-    } });
++    }) });
+   }
+   if (url.pathname === '/api/profile' && req.method === 'PUT') {
+     let body;
+@@ -363,11 +382,15 @@
+     if (body.depth !== undefined) { if (!['headlines', 'balanced', 'context'].includes(body.depth)) return json({ error: 'invalid depth' }, 400); extra.depth = body.depth; }
+     if (body.cadence !== undefined) { if (!Array.isArray(body.cadence) || body.cadence.length > 4 || body.cadence.some((c) => !MODES[c])) return json({ error: 'invalid cadence' }, 400); extra.cadence = [...new Set(body.cadence)]; }
+     if (body.never_show !== undefined) { if (!Array.isArray(body.never_show) || body.never_show.length > 30 || body.never_show.some((v) => typeof v !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(v))) return json({ error: 'invalid never_show' }, 400); extra.never_show = [...new Set(body.never_show)]; }
+-    const [profile] = await rows(env, '/rest/v1/user_profile_v2?on_conflict=user_id', {
++    // Morning / evening brief times (optional for older clients; strictly validated when present).
++    let slots = null;
++    if (body.brief_slots !== undefined) { slots = parseSlots(body.brief_slots); if (!slots) return json({ error: 'invalid brief_slots' }, 400); extra.cadence = legacyFields(slots).cadence; }
++    const saveProfile = (withSlots) => rows(env, '/rest/v1/user_profile_v2?on_conflict=user_id', {
+       method: 'POST',
+       headers: { prefer: 'resolution=merge-duplicates,return=representation' },
+       body: JSON.stringify({
+         user_id: context.user.id,
++        ...(withSlots && slots ? { brief_slots: slots } : {}),
+         role: ROLE_ALIASES[body.role] || body.role,
+         industry: body.industry.trim(),
+         region: body.region,
+@@ -382,7 +405,12 @@
+         updated_at: new Date().toISOString(),
+       }),
+     });
+-    return json({ profile });
++    let profile, slotsSaved = !!slots;
++    try { [profile] = await saveProfile(true); } catch (error) {
++      if (!slots) throw error;
++      [profile] = await saveProfile(false); slotsSaved = false;   // supabase/018_brief_slots.sql has not been run yet: everything else is still saved
++    }
++    return json({ profile: profile && slots ? { ...profile, brief_slots: slots } : profile, slots_saved: slotsSaved });
+   }
+   if (url.pathname === '/api/brief' && req.method === 'GET') return await serveBrief(req, env, context, url, ctx);
+   if (url.pathname === '/api/brief/event' && req.method === 'POST') {
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/src/slots.js bs/Binglesignal-main/worker/src/slots.js
+--- base/Binglesignal-main/worker/src/slots.js	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/worker/src/slots.js	2026-12-14 08:05:02.708322596 +0000
+@@ -0,0 +1,85 @@
++// Morning and evening briefs: each person picks a time and a length for each, in their own time zone.
++// The brief for a slot is built "as of" that exact moment (today's date, the chosen time, their zone), so the evening brief really is the 6:00 PM brief
++// whenever it is opened, and it becomes available to the minute. No cron job is involved, so nothing can run late.
++export const SLOT_NAMES = ['morning', 'evening'];
++export const SLOT_MINUTES = [5, 15, 30];
++export const SLOT_DEFAULTS = { morning: { on: true, time: '07:00', minutes: 15 }, evening: { on: true, time: '18:00', minutes: 15 } };
++const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
++const trimTime = (value) => String(value || '').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1');   // the database returns 07:00:00
++
++// What to use when a person has never saved times: their old single delivery time and morning/evening ticks (which until now did nothing).
++function fromLegacy(legacy = {}) {
++  const out = { morning: { ...SLOT_DEFAULTS.morning }, evening: { ...SLOT_DEFAULTS.evening } };
++  const cadence = Array.isArray(legacy.cadence) ? legacy.cadence : null;
++  if (cadence) for (const name of SLOT_NAMES) out[name].on = cadence.includes(name);
++  const time = trimTime(legacy.delivery_time);
++  if (TIME.test(time)) out[Number(time.slice(0, 2)) < 12 ? 'morning' : 'evening'].time = time;
++  return out;
++}
++
++// Always returns a complete, valid { morning, evening }. Bad or missing parts fall back to the defaults.
++export function normalizeSlots(raw, legacy = {}) {
++  const base = raw && typeof raw === 'object' && (raw.morning || raw.evening) ? { morning: { ...SLOT_DEFAULTS.morning }, evening: { ...SLOT_DEFAULTS.evening } } : fromLegacy(legacy);
++  if (raw && typeof raw === 'object') for (const name of SLOT_NAMES) {
++    const part = raw[name]; if (!part || typeof part !== 'object') continue;
++    if (typeof part.on === 'boolean') base[name].on = part.on;
++    if (TIME.test(String(part.time || ''))) base[name].time = part.time;
++    if (SLOT_MINUTES.includes(Number(part.minutes))) base[name].minutes = Number(part.minutes);
++  }
++  return base;
++}
++
++// Strict version for saving: returns the normalized slots, or null if anything is wrong.
++export function parseSlots(raw) {
++  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
++  for (const name of SLOT_NAMES) {
++    const part = raw[name];
++    if (part === undefined) continue;
++    if (!part || typeof part !== 'object' || typeof part.on !== 'boolean' || !TIME.test(String(part.time || '')) || !SLOT_MINUTES.includes(Number(part.minutes))) return null;
++  }
++  if (Object.keys(raw).some((k) => !SLOT_NAMES.includes(k))) return null;
++  return normalizeSlots(raw);
++}
++
++// What older parts of the system still read: one delivery time, the ticked slots, and a length from the old 5 / 10 / 15 list.
++export function legacyFields(slots) {
++  const on = SLOT_NAMES.filter((n) => slots[n].on);
++  const first = slots[on[0] || 'morning'];
++  return { cadence: on, delivery_time: first.time, brief_length: [5, 10, 15].includes(first.minutes) ? first.minutes : 15 };
++}
++
++// ---------- time zones ----------
++const formatters = new Map();
++function localParts(zone, ms) {
++  let f = formatters.get(zone);
++  if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); formatters.set(zone, f); }
++  const o = {}; for (const p of f.formatToParts(ms)) o[p.type] = p.value;
++  return { y: +o.year, mo: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute, s: +o.second };
++}
++const offsetMinutes = (zone, ms) => { const p = localParts(zone, ms); return Math.round((Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - Math.floor(ms / 1000) * 1000) / 60000); };
++// The UTC instant at which the wall clock in `zone` reads y-mo-d h:mi (two passes, so daylight-saving changes land correctly).
++export function zonedToUtc(zone, y, mo, d, h, mi) {
++  const guess = Date.UTC(y, mo - 1, d, h, mi);
++  const first = guess - offsetMinutes(zone, guess) * 60000;
++  return guess - offsetMinutes(zone, first) * 60000;
++}
++export const safeZone = (zone) => { try { new Intl.DateTimeFormat('en', { timeZone: zone }).format(); return zone; } catch { return 'America/New_York'; } };
++
++// Today's moment for each slot in the person's zone, and whether it has arrived yet.
++export function slotStatus(slots, zone, nowMs) {
++  zone = safeZone(zone);
++  const p = localParts(zone, nowMs);
++  return SLOT_NAMES.map((name) => {
++    const s = slots[name], [h, m] = s.time.split(':').map(Number);
++    const at = zonedToUtc(zone, p.y, p.mo, p.d, h, m);
++    const ready = at <= nowMs;
++    return { name, on: s.on, time: s.time, minutes: s.minutes, at, state: ready ? 'ready' : 'upcoming', next_at: ready ? zonedToUtc(zone, p.y, p.mo, p.d + 1, h, m) : at };
++  });
++}
++
++// Which slot a request means. 'auto' = the latest brief that has already arrived today (nothing yet = a live brief), 'morning'/'evening' = that one, anything else = live.
++export function chooseSlot(list, requested) {
++  if (requested === 'auto') return list.filter((s) => s.on && s.state === 'ready').sort((a, b) => b.at - a.at)[0] || null;
++  if (requested === 'morning' || requested === 'evening') return list.find((s) => s.name === requested && s.on) || null;
++  return null;
++}
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/tests/brief-page-v2.test.mjs bs/Binglesignal-main/worker/tests/brief-page-v2.test.mjs
+--- base/Binglesignal-main/worker/tests/brief-page-v2.test.mjs	2026-12-10 12:25:13.000000000 +0000
++++ bs/Binglesignal-main/worker/tests/brief-page-v2.test.mjs	2026-12-17 08:44:48.189120213 +0000
+@@ -39,16 +39,16 @@
+   assert.ok(all.length >= 3);
+   assert.match(p.root.innerHTML, /data-b15="thread" data-th="AI &amp; technology"/);
+   await p.click({ b15: 'thread', th: 'AI & technology' });
+-  assert.ok(p.calls.some((c) => c.path === `/api/brief?minutes=15&threads=${encodeURIComponent('AI & technology')}`), 'the filter goes to the server so the time is refilled');
++  assert.ok(p.calls.some((c) => c.path === `/api/brief?slot=auto&threads=${encodeURIComponent('AI & technology')}`), 'the filter goes to the server so the time is refilled');
+   assert.deepEqual(ids(p.root.innerHTML), ['b2'], 'only the AI story');
+   assert.match(p.root.innerHTML, /data-b15="thread" data-th="Cyber &amp; trust"/, 'the other chips are still there to switch back');
+   assert.match(p.root.innerHTML, /aria-pressed="true"[^>]*>[^<]*<svg[^]*?AI &amp; tech|data-th="AI &amp; technology" aria-pressed="true"/);
+   await p.click({ b15: 'thread', th: '' });
+   assert.deepEqual(ids(p.root.innerHTML), all);
+   await p.click({ b15: 'confirmed' });
+-  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=15&confirmed=1'));
++  assert.ok(p.calls.some((c) => c.path === '/api/brief?slot=auto&confirmed=1'));
+   await p.click({ b15: 'clear' });
+-  assert.equal(p.calls.at(-1).path, '/api/brief?minutes=15');
++  assert.equal(p.calls.at(-1).path, '/api/brief?slot=auto');
+ });
+ 
+ test('Done shows an Undo; Undo puts the story back, re-opens it and the time ring grows again', async (t) => {
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/tests/brief-page.test.mjs bs/Binglesignal-main/worker/tests/brief-page.test.mjs
+--- base/Binglesignal-main/worker/tests/brief-page.test.mjs	2026-12-10 12:24:38.000000000 +0000
++++ bs/Binglesignal-main/worker/tests/brief-page.test.mjs	2026-12-17 08:44:48.188456110 +0000
+@@ -87,7 +87,7 @@
+   await renderBrief(p.root, {});
+   await p.click({ b15: 'minutes', m: '5' });
+   await p.settle();
+-  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=5'));
++  assert.ok(p.calls.some((c) => c.path === '/api/brief?minutes=5&slot=auto'));
+   assert.match(p.root.innerHTML, /Your <span>5 minutes<\/span>/);
+   await p.click({ b15: 'order', g: '1' });
+   assert.match(p.root.innerHTML, /b15-thread/);
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/tests/logos.test.mjs bs/Binglesignal-main/worker/tests/logos.test.mjs
+--- base/Binglesignal-main/worker/tests/logos.test.mjs	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/worker/tests/logos.test.mjs	2026-12-13 16:27:27.864069234 +0000
+@@ -0,0 +1,49 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { logoDomain, logoUrl, hostDomain, KNOWN_DOMAINS } from '../../public/logos.js';
++import { avatar, initials } from '../../public/icons.js';
++
++test('Well-known publishers resolve by name, whatever desk or section follows the name', () => {
++  const cases = { 'Bloomberg Technology': 'bloomberg.com', 'Bloomberg Politics': 'bloomberg.com', 'BBC News': 'bbc.com', 'BBC Business': 'bbc.com', 'CNN': 'cnn.com', 'CNBC Technology': 'cnbc.com',
++    'The Hill': 'thehill.com', 'USA Today': 'usatoday.com', 'WBAL-TV': 'wbaltv.com', 'Fox News': 'foxnews.com', 'The Wall Street Journal': 'wsj.com', 'WSJ': 'wsj.com', 'NPR': 'npr.org',
++    'Financial Times': 'ft.com', 'FT': 'ft.com', 'AP': 'apnews.com', 'The Verge': 'theverge.com', 'TechCrunch': 'techcrunch.com', 'Reuters': 'reuters.com', 'Axios': 'axios.com',
++    'Hacker News': 'news.ycombinator.com', 'The Economist': 'economist.com', 'STAT': 'statnews.com', 'Bloomberg Originals': 'bloomberg.com' };
++  for (const [name, domain] of Object.entries(cases)) assert.equal(logoDomain(name), domain, name);
++});
++
++test('Short names do not match by accident ("Apple Insider" is not the AP, "Timeline" is not Time)', () => {
++  assert.equal(logoDomain('Apple Insider'), '');
++  assert.equal(logoDomain('Timeline Weekly'), '');
++  assert.equal(logoDomain('Statistics Today'), '');
++});
++
++test('An unknown source falls back to the article link, but never to an aggregator or a video site', () => {
++  assert.equal(logoDomain('Austin Business Journal', 'https://www.bizjournals.com/austin/news/x'), 'bizjournals.com');
++  assert.equal(logoDomain('Local Paper', 'https://news.local-paper.co.uk/a'), 'local-paper.co.uk');
++  assert.equal(logoDomain('Somebody', 'https://news.google.com/rss/articles/abc'), '');
++  assert.equal(logoDomain('Somebody', 'https://www.youtube.com/watch?v=1'), '');
++  assert.equal(logoDomain('Somebody', 'javascript:alert(1)'), '');
++  assert.equal(logoDomain('Somebody', 'http://127.0.0.1/x'), '');
++  assert.equal(logoDomain('A Small Channel', 'https://unknown-site.com/x', { video: true }), '', 'a YouTube channel never borrows the link host');
++  assert.equal(logoDomain('CNN', '', { video: true }), 'cnn.com', 'but a channel with a known name gets its publisher logo');
++  assert.equal(hostDomain('https://m.theguardian.com/x'), 'theguardian.com');
++});
++
++test('The logo address is built from the config, so you can switch to self-hosted logos in one line', () => {
++  assert.equal(logoUrl('bbc.com'), 'https://www.google.com/s2/favicons?sz=64&domain=bbc.com');
++  globalThis.BS = { logoBase: '/logos/{d}.png' };
++  assert.equal(logoUrl('bbc.com'), '/logos/bbc.com.png');
++  delete globalThis.BS;
++  assert.ok(KNOWN_DOMAINS.includes('bloomberg.com') && KNOWN_DOMAINS.length > 80);
++});
++
++test('The badge shows the logo over the monogram, escapes everything, and has no logo for an unknown source', () => {
++  const html = avatar('Bloomberg Technology', 'lg', { url: 'https://www.bloomberg.com/x' });
++  assert.match(html, /class="av has-logo lg"/);
++  assert.match(html, /<img src="https:\/\/www\.google\.com\/s2\/favicons\?sz=64&amp;domain=bloomberg\.com"/);
++  assert.match(html, />BT<img/, 'the monogram letters sit underneath, ready if the logo fails');
++  const unknown = avatar('Zz Quux <b>', '', { url: 'https://news.google.com/x' });
++  assert.doesNotMatch(unknown, /<img/);
++  assert.doesNotMatch(unknown, /<b>/);
++  assert.equal(initials('Bloomberg Technology'), 'BT');
++});
+diff -ruN -x node_modules -x .git base/Binglesignal-main/worker/tests/slots.test.mjs bs/Binglesignal-main/worker/tests/slots.test.mjs
+--- base/Binglesignal-main/worker/tests/slots.test.mjs	1970-01-01 00:00:00.000000000 +0000
++++ bs/Binglesignal-main/worker/tests/slots.test.mjs	2026-12-14 08:05:02.714036489 +0000
+@@ -0,0 +1,71 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { normalizeSlots, parseSlots, legacyFields, zonedToUtc, slotStatus, chooseSlot, SLOT_DEFAULTS } from '../src/slots.js';
++
++test('Defaults: morning 7:00 and evening 18:00, 15 minutes each, both on', () => {
++  assert.deepEqual(normalizeSlots(undefined), SLOT_DEFAULTS);
++  assert.deepEqual(normalizeSlots({}, {}), SLOT_DEFAULTS);
++});
++
++test('People who never saved times keep what they had: the morning/evening ticks (which did nothing before) and their one delivery time', () => {
++  const eveningOnly = normalizeSlots(null, { cadence: ['evening'], delivery_time: '19:30:00' });
++  assert.deepEqual(eveningOnly, { morning: { on: false, time: '07:00', minutes: 15 }, evening: { on: true, time: '19:30', minutes: 15 } });
++  assert.equal(normalizeSlots(null, { cadence: ['morning', 'evening'], delivery_time: '06:45' }).morning.time, '06:45');
++});
++
++test('Saved times are validated strictly; a half-bad object is refused, not repaired', () => {
++  const ok = { morning: { on: true, time: '06:30', minutes: 5 }, evening: { on: false, time: '21:00', minutes: 30 } };
++  assert.deepEqual(parseSlots(ok), ok);
++  for (const bad of [null, [], { morning: { on: 'yes', time: '07:00', minutes: 15 } }, { morning: { on: true, time: '7am', minutes: 15 } }, { morning: { on: true, time: '07:00', minutes: 10 } }, { night: { on: true, time: '23:00', minutes: 5 } }, 'x']) assert.equal(parseSlots(bad), null, JSON.stringify(bad));
++  assert.deepEqual(parseSlots({ evening: { on: true, time: '17:15', minutes: 15 } }).morning, SLOT_DEFAULTS.morning, 'a missing slot keeps its default');
++});
++
++test('Older parts of the system still get one delivery time, the ticked slots and a length they understand', () => {
++  assert.deepEqual(legacyFields(parseSlots({ morning: { on: false, time: '07:00', minutes: 15 }, evening: { on: true, time: '18:30', minutes: 30 } })), { cadence: ['evening'], delivery_time: '18:30', brief_length: 15 });
++  assert.deepEqual(legacyFields(normalizeSlots({ morning: { on: true, time: '06:00', minutes: 5 } })), { cadence: ['morning', 'evening'], delivery_time: '06:00', brief_length: 5 });
++});
++
++test('Local times convert to the right instant, including daylight saving and zones without it', () => {
++  // New York is UTC-5 in winter, UTC-4 in summer; India is UTC+5:30 all year.
++  assert.equal(new Date(zonedToUtc('America/New_York', 2026, 12, 12, 18, 0)).toISOString(), '2026-12-12T23:00:00.000Z');
++  assert.equal(new Date(zonedToUtc('America/New_York', 2026, 7, 1, 7, 0)).toISOString(), '2026-07-01T11:00:00.000Z');
++  assert.equal(new Date(zonedToUtc('Asia/Kolkata', 2026, 12, 12, 7, 0)).toISOString(), '2026-12-12T01:30:00.000Z');
++  // the day the clocks go forward in the US (2026-03-08): 07:00 is already summer time
++  assert.equal(new Date(zonedToUtc('America/New_York', 2026, 3, 8, 7, 0)).toISOString(), '2026-03-08T11:00:00.000Z');
++  assert.equal(new Date(zonedToUtc('America/Los_Angeles', 2026, 11, 1, 7, 0)).toISOString(), '2026-11-01T15:00:00.000Z');
++});
++
++test('A slot is "ready" from its exact minute in the person\'s own zone, and the right one is chosen', () => {
++  const slots = normalizeSlots({ morning: { on: true, time: '07:00', minutes: 15 }, evening: { on: true, time: '18:00', minutes: 5 } });
++  const at = (iso) => slotStatus(slots, 'America/New_York', Date.parse(iso));
++  // 05:59 New York (10:59 UTC): nothing has arrived yet today
++  let s = at('2026-12-12T10:59:00Z');
++  assert.deepEqual(s.map((x) => x.state), ['upcoming', 'upcoming']);
++  assert.equal(chooseSlot(s, 'auto'), null, 'before the first brief of the day: a live brief');
++  // 07:00 sharp
++  s = at('2026-12-12T12:00:00Z');
++  assert.equal(chooseSlot(s, 'auto').name, 'morning');
++  // 15:00: still the morning brief; evening is upcoming and says when
++  s = at('2026-12-12T20:00:00Z');
++  assert.equal(chooseSlot(s, 'auto').name, 'morning');
++  assert.equal(s[1].state, 'upcoming');
++  assert.equal(new Date(s[1].at).toISOString(), '2026-12-12T23:00:00.000Z');
++  // 18:01
++  s = at('2026-12-12T23:01:00Z');
++  assert.equal(chooseSlot(s, 'auto').name, 'evening');
++  assert.equal(chooseSlot(s, 'auto').minutes, 5);
++  assert.equal(chooseSlot(s, 'morning').name, 'morning');
++  assert.equal(chooseSlot(s, 'now'), null);
++  // a switched-off slot is never chosen
++  const off = slotStatus(normalizeSlots({ evening: { on: false, time: '18:00', minutes: 15 } }), 'America/New_York', Date.parse('2026-12-12T23:30:00Z'));
++  assert.equal(chooseSlot(off, 'evening'), null);
++  assert.equal(chooseSlot(off, 'auto').name, 'morning');
++});
++
++test('Someone in India sees their own day: 18:00 in Kolkata is 12:30 UTC and an unknown zone falls back instead of crashing', () => {
++  const slots = normalizeSlots({});
++  const s = slotStatus(slots, 'Asia/Kolkata', Date.parse('2026-12-12T13:00:00Z'));
++  assert.equal(new Date(s[1].at).toISOString(), '2026-12-12T12:30:00.000Z');
++  assert.equal(s[1].state, 'ready');
++  assert.doesNotThrow(() => slotStatus(slots, 'Not/AZone', Date.now()));
++});

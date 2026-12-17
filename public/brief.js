@@ -2,6 +2,7 @@
 // this file only draws it. Everything dynamic is escaped, only https links are used, and no third-party script or font is loaded.
 import { STATE_LIST, STATE_NAME, resolveCity, titleCase } from './geo.js';
 import { icon, theme, avatar } from './icons.js';
+import { slotsFieldsHTML, readSlots, downloadIcs, t12 } from './slots-ui.js';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (value) => (/^https:\/\//i.test(String(value || '')) ? esc(value) : '#');
 export const clock = (seconds) => { const s = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -29,7 +30,7 @@ export function setupHTML(profile = {}, { skippable = false } = {}) {
 </div>
 <fieldset class="b15-f"><legend class="lab">Decisions you make</legend><small>Our strongest signal: we rank by what could change a decision.</small><div class="chips">${DECISION_LIST.map(([id, label]) => chip('decisions', id, label, has(profile.decisions, id))).join('')}</div></fieldset>
 <fieldset class="b15-f"><legend class="lab">How deep</legend><div class="chips">${[['headlines', 'Headlines'], ['balanced', 'Balanced'], ['context', 'Context-heavy']].map(([id, label]) => chip('depth', id, label, (profile.depth || 'balanced') === id, 'radio')).join('')}</div></fieldset>
-<fieldset class="b15-f"><legend class="lab">When</legend><small>Morning stresses what changed overnight. Evening stresses the day.</small><div class="chips">${[['morning', 'Morning pulse'], ['evening', 'Evening wrap']].map(([id, label]) => chip('cadence', id, label, has(profile.cadence || ['morning', 'evening'], id))).join('')}</div></fieldset>
+${slotsFieldsHTML(profile, { withZone: true })}
 <p class="err" id="b15-err" role="alert" hidden></p>
 <div class="b15-row"><button class="btn fill" id="b15-save" type="button">Build my brief</button>${skippable ? '<button class="btn" data-b15="later" type="button">Skip for now</button>' : ''}<small>Every skip and “not useful” tap teaches it. We never send your answers to an AI service.</small></div></section>`;
 }
@@ -90,7 +91,7 @@ function itemHTML(item, st, startAt) {
 <span class="bx-t" title="You reach this story ${clock(startAt)} into your brief">${icon('clock', 12)} ${clock(startAt)}</span><span class="bx-dot">${icon('check', 11)}</span>
 <article class="bx-card">
 <button type="button" class="bx-head2" data-b15="toggle" data-id="${id}" aria-expanded="${isOpen}">
-<span class="bx-meta"><span class="src">${avatar(item.s)}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span>${item.is_new ? '<span class="new-dot">New</span>' : ''}<span class="sp"></span><span class="it" title="How old this is">${icon('clock', 13)}${ageLabel(item.age_min)}</span><span class="secs" title="Reading time">${icon('clock', 13)}${clock(item.seconds)}</span></span>
+<span class="bx-meta"><span class="src">${avatar(item.s, '', { url: item.u })}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span>${item.is_new ? '<span class="new-dot">New</span>' : ''}<span class="sp"></span><span class="it" title="How old this is">${icon('clock', 13)}${ageLabel(item.age_min)}</span><span class="secs" title="Reading time">${icon('clock', 13)}${clock(item.seconds)}</span></span>
 <span class="bx-h">${esc(item.headline)}</span>
 </button>
 ${tease ? `<p class="bx-tease">${esc(tease)}</p>` : ''}
@@ -117,13 +118,36 @@ function focusHTML(brief, st) {
   const p = planOf(brief, st), th = theme(item.thread), kind = KINDS[item.kind] || KINDS.context, id = esc(item.c);
   const total = brief.items.length - (st.skipped || []).length, doneCount = (st.done || []).length;
   return `<div class="bx-focus th-${th.key}" role="dialog" aria-modal="true" aria-label="Focus mode"><div class="bx-ftop"><button type="button" class="bx-btn ic1" data-b15="fclose" aria-label="Leave focus mode" title="Leave focus mode (Esc)">${icon('x', 18)}</button><div class="bx-fbar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneCount}"><i style="width:${pctOf(doneCount, total)}%"></i></div><small>${doneCount + 1} of ${total} · ${clock(p.left)} left</small></div>
-<div class="bx-fmain"><article class="bx-fcard"><span class="bx-meta"><span class="src">${avatar(item.s, 'lg')}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span><span class="sp"></span><span class="secs">${icon('clock', 13)}${clock(item.seconds)}</span></span>
+<div class="bx-fmain"><article class="bx-fcard"><span class="bx-meta"><span class="src">${avatar(item.s, 'lg', { url: item.u })}${esc(item.s)}</span><span class="kind k-${esc(item.kind)}">${icon(kind[1], 13)}${esc(kind[0])}</span><span class="sp"></span><span class="secs">${icon('clock', 13)}${clock(item.seconds)}</span></span>
 <h2 class="bx-h">${esc(item.headline)}</h2>
 ${item.summary ? `<p class="bx-sum">${esc(item.summary)}</p>` : item.x ? `<p class="bx-sum">${esc(String(item.x).slice(0, 320))}</p>` : `<p class="bx-sum is-pending">${icon('spark', 16)}<span>The AI summary for this story is on its way. Open the original for the full piece.</span></p>`}
 ${item.why_it_matters ? `<div class="bx-block">${icon('target', 18)}<div><b>Why it matters to you</b><span>${esc(item.why_it_matters)}</span></div></div>` : ''}
 ${item.do_next ? `<div class="bx-block">${icon('eye', 18)}<div><b>Watch for</b><span>${esc(item.do_next)}</span></div></div>` : ''}
 <p class="bx-hint">${'ontouchstart' in globalThis ? 'Swipe right for Done, left to Skip.' : `<span class="kbd">Enter</span> Done · <span class="kbd">S</span> Skip · <span class="kbd">O</span> Original · <span class="kbd">Esc</span> Leave`}</p></article></div>
 <div class="bx-fbot"><button type="button" class="bx-btn" data-b15="skip" data-id="${id}">${icon('skip', 17)}Skip</button><button type="button" class="bx-btn main" data-b15="done" data-id="${id}">${icon('check', 17)}Done, next</button><a class="bx-btn" data-b15="open" data-id="${id}" href="${safeUrl(item.u)}" target="_blank" rel="noopener noreferrer">${icon('external', 16)}Original</a></div></div>`;
+}
+
+const slotName = (n) => (n === 'morning' ? 'Morning' : n === 'evening' ? 'Evening' : 'Live');
+export const countdownText = (atIso, now = Date.now()) => { const ms = Date.parse(atIso) - now; if (!(ms > 0)) return 'It is ready now.'; const m = Math.ceil(ms / 60000), h = Math.floor(m / 60); return `Ready in ${h ? `${h}h ` : ''}${m % 60}m.`; };
+const slotNote = (slot) => (slot && slot.name !== 'now' ? ` · ${slotName(slot.name)} brief, ready ${t12(slot.time)}${slot.state === 'upcoming' ? ' (preview)' : ''}` : '');
+
+// "Morning 7:00 AM | Evening 6:00 PM | Live now": which brief you are reading, when the next one is ready, and a calendar reminder for both.
+export function slotBarHTML(st = {}) {
+  const list = (st.slots || []).filter((x) => x.on);
+  if (!list.length) return '';
+  const active = st.slot?.name || 'now';
+  const chip = (x) => `<button type="button" class="fchip slot${x.state === 'upcoming' ? ' soon' : ''}" data-b15="slot" data-slot="${x.name}" aria-pressed="${active === x.name}">${icon(x.name === 'morning' ? 'sun' : 'moon', 15)}${slotName(x.name)} <em>${t12(x.time)}</em>${x.state === 'upcoming' ? '<small>soon</small>' : ''}</button>`;
+  return `<div class="bx-slots" role="group" aria-label="Your daily briefs">${list.map(chip).join('')}<button type="button" class="fchip slot" data-b15="slot" data-slot="now" aria-pressed="${active === 'now'}">${icon('refresh', 15)}Live now</button><span class="sp"></span><button type="button" class="link" data-b15="ics" title="Add your brief times to your calendar">${icon('bell', 15)} Add to calendar</button><button type="button" class="link" data-b15="tune">${icon('sliders', 15)} Edit times</button></div>`;
+}
+
+// Shown when the brief you picked has not been built yet (for example the evening brief at 3 PM).
+export function pendingHTML(st = {}, opts = {}) {
+  const slot = st.slot || { name: 'evening', time: '18:00' }, when = t12(slot.time), name = opts.name ? `${esc(opts.name)}, your ` : 'Your ';
+  return `<section class="bx" aria-label="Featured brief"><header class="bx-head"><div><div class="bx-date">${icon(slot.name === 'morning' ? 'sun' : 'moon', 17)}${esc(opts.dateLabel || '')}${slotNote({ ...slot, state: '' })}</div>
+<h1 class="bx-title serif">${name}<span>${slotName(slot.name).toLowerCase()} brief</span> is on its way</h1>
+<p class="bx-sub">It is built for exactly ${when}${st.tz ? ` (${esc(st.tz)})` : ''} and does not change after that. ${countdownText(slot.at)}</p></div></header>${slotBarHTML(st)}
+<section class="bx-card0 bx-pending"><span class="big">${icon('clock', 30)}</span><h2 class="serif">${when}</h2><p class="bx-note">${countdownText(slot.at)} Open this page then, or add the time to your calendar.</p>
+<div class="bx-acts"><button type="button" class="bx-btn main" data-b15="preview" data-slot="${esc(slot.name)}">${icon('play', 17)}Preview with today’s news so far</button><button type="button" class="bx-btn" data-b15="slot" data-slot="now">${icon('refresh', 17)}Live brief now</button></div></section></section>`;
 }
 
 export function briefHTML(brief, state = {}, opts = {}) {
@@ -157,13 +181,14 @@ export function briefHTML(brief, state = {}, opts = {}) {
     : '';
   const empty = !brief.items.length ? `<section class="bx-card0 bx-empty"><p>${filtering ? 'Nothing matches those filters right now.' : 'We would rather show you nothing than filler: nothing cleared your bar for this brief yet. New stories are added every few hours.'}</p>${filtering ? '<button type="button" class="bx-btn" data-b15="clear">Clear filters</button>' : ''}</section>` : '';
   const setupLine = setupDone ? '' : '<p class="bx-note">This brief is general. <button class="link" data-b15="tune">Tell us your role</button> and it will be ranked for you.</p>';
-  const toast = st.toast ? `<div class="toast" role="status">${esc(st.toast.text)}${st.toast.undo ? '<button type="button" data-b15="undo">Undo</button>' : ''}</div>` : '';
+  const toast = st.toast ? `<div class="toast" role="status">${esc(st.toast.text)}${st.toast.undo ? '<button type="button" data-b15="undo">Undo</button>' : ''}${st.toast.slot ? `<button type="button" data-b15="slot" data-slot="${esc(st.toast.slot)}">Open</button>` : ''}</div>` : '';
   return `<section class="bx" aria-label="Featured brief">
-<header class="bx-head"><div><div class="bx-date">${icon(new Date().getHours() < 18 ? 'sun' : 'moon', 17)}${esc(dateLabel)}${brief.mode_label ? ` · ${esc(brief.mode_label)}` : ''}</div>
+<header class="bx-head"><div><div class="bx-date">${icon(new Date().getHours() < 18 ? 'sun' : 'moon', 17)}${esc(dateLabel)}${brief.mode_label ? ` · ${esc(brief.mode_label)}` : ''}${slotNote(st.slot)}</div>
 <h1 class="bx-title serif">${name ? `${esc(name)}, your <span>${mins} minutes</span>` : `Your <span>${mins} minutes</span>`}</h1>
 <p class="bx-sub">${brief.items.length ? `${brief.items.length} ${brief.items.length === 1 ? 'story' : 'stories'} picked from ${(cut.candidates || 0).toLocaleString('en-US')} read. Summaries are AI-assisted: always use the link to read the original.` : 'Your brief is empty for now.'}</p>${setupLine}</div>
 <div class="bx-controls"><div class="seg" role="group" aria-label="Brief length">${[5, 15, 30].map((m) => `<button type="button" data-b15="minutes" data-m="${m}" aria-pressed="${m === mins}">${icon('clock', 15)}${m} min</button>`).join('')}</div>
 ${brief.items.length && !p.finished ? `<button type="button" class="bx-go" data-b15="focus">${icon('play', 17)}Start brief</button>` : ''}${canListen && brief.items.length ? `<button type="button" class="bx-ghost" data-b15="listen" aria-pressed="${!!st.speaking}">${icon(st.speaking ? 'pause' : 'headphones', 17)}${st.speaking ? 'Stop' : 'Listen'}</button>` : ''}</div></header>
+${slotBarHTML(st)}
 <div class="bx-mini"><b>${clock(p.left)}</b><small>left of ${clock(p.total)}</small><div class="bar" role="progressbar" aria-label="Brief progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctOf(p.doneSeconds, p.planned)}"><i style="width:${pctOf(p.doneSeconds, p.planned)}%"></i></div></div>
 <div class="bx-grid"><div class="bx-main${st.busy ? ' bx-busy' : ''}">
 ${bluf ? `<section class="bx-card0 bx-bluf"><h2>${icon('bolt', 18)}If you only have 60 seconds</h2><ol>${bluf}</ol></section>` : ''}
@@ -209,6 +234,7 @@ let hooks = null;   // document-level listeners of the page that is on screen (o
 
 export async function renderBrief(root, { name = '' } = {}) {
   let accepted = '';   // a city the reader chose to keep exactly as typed
+  let slotMode = 'auto', manualMinutes = false, previewing = false, slotsInfo = [], slotNow = { name: 'now' }, tz = '', slotTimer = null;
   let minutes = 15, group = false, tuning = false, skipSetup = false, brief = null, profile = null, open = null, focus = null;
   let keys = false, speaking = false, busy = false, animate = true, toast = null, toastTimer = null, allThreads = [];
   const filters = { threads: new Set(), confirmed: false, watch: false };
@@ -216,16 +242,18 @@ export async function renderBrief(root, { name = '' } = {}) {
   const dateLabel = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const live = typeof Element !== 'undefined' && root instanceof Element;
   const canListen = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
-  const mem = () => load(storeKey(minutes));
+  const memKey = () => storeKey(minutes) + (slotNow?.name && slotNow.name !== 'now' ? `.${slotNow.name}` : '');
+  const mem = () => load(memKey());
   const filterQuery = () => [filters.threads.size ? `threads=${encodeURIComponent([...filters.threads].join('|'))}` : '', filters.confirmed ? 'confirmed=1' : '', filters.watch ? 'watch=1' : ''].filter(Boolean).join('&');
   const pendingItems = () => { const m = mem(); return brief.brief.items.filter((i) => !m.done.includes(i.c) && !m.skipped.includes(i.c)); };
 
   const draw = () => {
     if (tuning || (!brief.setup_complete && !skipSetup)) { root.innerHTML = setupHTML(profile || {}, { skippable: !tuning }); return; }
+    if (!brief.brief) { root.innerHTML = pendingHTML({ slot: slotNow, slots: slotsInfo, tz }, { name, dateLabel }) + (toast ? `<div class="toast" role="status">${esc(toast.text)}</div>` : ''); return; }
     const m = mem();
     const was = live && typeof document !== 'undefined' && root.contains(document.activeElement) ? { act: document.activeElement.dataset?.b15, id: document.activeElement.dataset?.id, th: document.activeElement.dataset?.th } : null;
     const view = { ...brief.brief, available_threads: allThreads.length ? allThreads : brief.brief.available_threads };
-    root.innerHTML = briefHTML(view, { done: m.done, skipped: m.skipped, open, group, focus, keys, speaking, busy, animate, toast, reacted,
+    root.innerHTML = briefHTML(view, { done: m.done, skipped: m.skipped, open, group, focus, keys, speaking, busy, animate, toast, reacted, slots: slotsInfo, slot: slotNow, tz,
       filters: { threads: [...filters.threads], confirmed: filters.confirmed, watch: filters.watch } }, { name, dateLabel, setupDone: brief.setup_complete, canListen });
     animate = false;
     if (live) {
@@ -240,21 +268,31 @@ export async function renderBrief(root, { name = '' } = {}) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toast = null; root.querySelector('.toast')?.remove(); }, 6500);
   };
+  // While the page is open, announce the next brief the moment it is ready.
+  const armSlotTimer = () => {
+    clearTimeout(slotTimer);
+    if (!live) return;
+    const next = slotsInfo.filter((x) => x.on && x.state === 'upcoming').map((x) => ({ ...x, ms: Date.parse(x.at) - Date.now() })).filter((x) => x.ms > 0 && x.ms < 2 ** 31 - 1).sort((a, b) => a.ms - b.ms)[0];
+    if (!next) return;
+    slotTimer = setTimeout(() => { toast = { text: `Your ${next.name} brief is ready.`, slot: next.name }; if (brief && !tuning) draw(); }, next.ms + 400);
+  };
   const fetchBrief = async ({ first = false } = {}) => {
     if (first || !brief) root.innerHTML = '<section class="bx"><div class="bx-skel" aria-busy="true" aria-label="Building your brief"><div></div><div></div><div></div></div></section>';
     else { busy = true; draw(); }
     const q = filterQuery();
-    const [b, p] = await Promise.all([call(`/api/brief?minutes=${minutes}${q ? `&${q}` : ''}`), profile && !first ? Promise.resolve({ profile }) : call('/api/profile')]);
-    brief = { brief: b.brief, setup_complete: b.setup_complete }; profile = p.profile;
-    if (!allThreads.length || !q) allThreads = b.brief.available_threads || [];
-    open = brief.brief.items[0]?.c || null; focus = null; busy = false; animate = true;
-    draw();
+    const params = [manualMinutes ? `minutes=${minutes}` : '', `slot=${slotMode}`, previewing ? 'preview=1' : '', q].filter(Boolean).join('&');
+    const [b, p] = await Promise.all([call(`/api/brief?${params}`), profile && !first ? Promise.resolve({ profile }) : call('/api/profile')]);
+    slotsInfo = b.slots || []; slotNow = b.slot || { name: 'now' }; tz = b.timezone || tz;
+    brief = { brief: b.brief || null, setup_complete: b.setup_complete }; profile = p.profile;
+    if (b.brief) { minutes = b.brief.minutes; if (!allThreads.length || !q) allThreads = b.brief.available_threads || []; open = b.brief.items[0]?.c || null; }
+    focus = null; busy = false; animate = true;
+    draw(); armSlotTimer();
     if (first) track('brief', 'open');
   };
   const finishIfDone = async () => {
     const m = mem(), items = brief.brief.items;
     if (items.length && items.every((i) => m.done.includes(i.c) || m.skipped.includes(i.c)) && !m.reported) {
-      m.reported = true; save(storeKey(minutes), m);
+      m.reported = true; save(memKey(), m);
       const used = items.filter((i) => m.done.includes(i.c)).reduce((a, i) => a + i.seconds, 0) + (brief.brief.budget.reserved_seconds || 0);
       call('/api/brief/event', { method: 'POST', body: JSON.stringify({ event_name: 'brief_completed', minutes_used: used / 60, items_done: m.done.length }) }).catch(() => {});
       track('brief', 'brief_completed'); flushUsage();
@@ -264,7 +302,7 @@ export async function renderBrief(root, { name = '' } = {}) {
   const mark = async (act, id) => {
     const m = mem();
     if (!id || m.done.includes(id) || m.skipped.includes(id)) return;
-    (act === 'done' ? m.done : m.skipped).push(id); save(storeKey(minutes), m);
+    (act === 'done' ? m.done : m.skipped).push(id); save(memKey(), m);
     history.push({ act, id });
     const item = brief.brief.items.find((i) => i.c === id), next = pendingItems()[0];
     open = next?.c || null; if (focus) focus = next?.c || null;
@@ -274,7 +312,7 @@ export async function renderBrief(root, { name = '' } = {}) {
   };
   const undo = () => {
     const last = history.pop(); if (!last) return;
-    const m = mem(); m.done = m.done.filter((x) => x !== last.id); m.skipped = m.skipped.filter((x) => x !== last.id); save(storeKey(minutes), m);
+    const m = mem(); m.done = m.done.filter((x) => x !== last.id); m.skipped = m.skipped.filter((x) => x !== last.id); save(memKey(), m);
     open = last.id; if (focus) focus = last.id; toast = null; track('brief', 'item_undone'); draw(); scrollToOpen();
   };
   const react = (el, id, signal, fb, label) => {
@@ -335,7 +373,10 @@ export async function renderBrief(root, { name = '' } = {}) {
       else if (act === 'save') react(el, id, 'save', 'save', 'Saved');
       else if (act === 'like') react(el, id, 'like', 'like', 'Marked useful');
       else if (act === 'less') react(el, id, 'less', 'less_like', 'Marked not useful');
-      else if (act === 'minutes') { minutes = Number(el.dataset.m); track('brief', 'length_changed'); await fetchBrief(); }
+      else if (act === 'slot') { slotMode = el.dataset.slot; previewing = false; manualMinutes = false; toast = null; await fetchBrief(); }
+      else if (act === 'preview') { slotMode = el.dataset.slot; previewing = true; manualMinutes = false; await fetchBrief(); }
+      else if (act === 'ics') downloadIcs(Object.fromEntries(slotsInfo.map((x) => [x.name, { on: x.on, time: x.time, minutes: x.minutes }])), tz || 'America/New_York');
+      else if (act === 'minutes') { minutes = Number(el.dataset.m); manualMinutes = true; track('brief', 'length_changed'); await fetchBrief(); }
       else if (act === 'thread') { const th = el.dataset.th; if (!th) filters.threads.clear(); else if (filters.threads.has(th)) filters.threads.delete(th); else filters.threads.add(th); track('brief', 'filter_used'); await fetchBrief(); }
       else if (act === 'confirmed') { filters.confirmed = !filters.confirmed; track('brief', 'filter_used'); await fetchBrief(); }
       else if (act === 'watch') { filters.watch = !filters.watch; track('brief', 'filter_used'); await fetchBrief(); }
@@ -374,18 +415,19 @@ export async function renderBrief(root, { name = '' } = {}) {
     city = cityResult.city; state = $('#b15-state').value || state;
     if (!state) { err.textContent = 'Please choose your state so local news can rank for you.'; err.hidden = false; return; }
     const decisions = [...root.querySelectorAll('input[name="decisions"]:checked')].map((x) => x.value);
-    const cadence = [...root.querySelectorAll('input[name="cadence"]:checked')].map((x) => x.value);
+    const slotData = readSlots(root);
+    const cadence = slotData.cadence;
     const depth = root.querySelector('input[name="depth"]:checked')?.value || 'balanced';
-    if (!cadence.length) { err.textContent = 'Choose at least one time of day.'; err.hidden = false; return; }
+    if (!cadence.length) { err.textContent = 'Switch on at least one daily brief.'; err.hidden = false; return; }
     event.target.disabled = true;
     try {
       const current = (await call('/api/profile')).profile;
       const sector = $('#b15-sector').value.trim();
       await call('/api/profile', { method: 'PUT', body: JSON.stringify({
-        role: $('#b15-role').value, industry: (sector || current.industry || '').slice(0, 80), region: 'US', timezone: current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
-        delivery_time: cleanTime(current.delivery_time), delivery_channel: ['app', 'email', 'telegram'].includes(current.delivery_channel) ? current.delivery_channel : 'app', brief_length: [5, 10, 15].includes(current.brief_length) ? current.brief_length : 10,
+        role: $('#b15-role').value, industry: (sector || current.industry || '').slice(0, 80), region: 'US', timezone: slotData.timezone || current.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York',
+        delivery_time: slotData.delivery_time, delivery_channel: ['app', 'email', 'telegram'].includes(current.delivery_channel) ? current.delivery_channel : 'app', brief_length: slotData.brief_length,
         interests: strings(current.interests, 20, 40, /^[a-z0-9_-]+$/), blocked_topics: strings(current.blocked_topics, 30, 80), muted_sources: strings(current.muted_sources, 50, 120),
-        city, state, sector: sector.slice(0, 80), decisions, depth, cadence, never_show: strings(current.never_show, 30, 40, /^[a-z0-9_-]+$/),
+        city, state, sector: sector.slice(0, 80), decisions, depth, cadence, brief_slots: slotData.brief_slots, never_show: strings(current.never_show, 30, 40, /^[a-z0-9_-]+$/),
       }) });
       tuning = false; await fetchBrief();
     } catch (error) { err.textContent = friendly(error.message); err.hidden = false; event.target.disabled = false; }
@@ -423,7 +465,7 @@ export async function renderBrief(root, { name = '' } = {}) {
     const timer = setInterval(() => { if (!root.isConnected) hooks?.dispose(); else flushUsage(); }, 15000);
     hooks = { dispose() {
       document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVisibility); removeEventListener('pagehide', onHide);
-      clearInterval(timer); clearTimeout(toastTimer); document.body.classList.remove('bx-lock'); if (canListen) speechSynthesis.cancel(); flushUsage(); hooks = null;
+      clearInterval(timer); clearTimeout(toastTimer); clearTimeout(slotTimer); document.body.classList.remove('bx-lock'); if (canListen) speechSynthesis.cancel(); flushUsage(); hooks = null;
     } };
     document.addEventListener('keydown', onKey); document.addEventListener('visibilitychange', onVisibility); addEventListener('pagehide', onHide);
   }
