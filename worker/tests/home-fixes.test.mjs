@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pickTopStory } from '../../public/topstory.js';
-import { sourceDomain, sourceLogo } from '../../public/logos.js';
 import { addTopicCoverage } from '../src/index.js';
 
 const fits = (a, id) => a.k.includes(id);
@@ -26,11 +25,5 @@ test('addTopicCoverage keeps the global top and adds thin topics, never more tha
   assert.deepEqual(addTopicCoverage(r, 3, 0).map((x) => x.c), ['w1', 'w2', 'w3']);
   assert.deepEqual(addTopicCoverage(r, 3, 2).map((x) => x.c), ['w1', 'w2', 'w3', 's1', 's2', 'a1']);
 });
-test('source logos: domain from the Worker, a name list, or the link; never from Google News or odd text', () => {
-  assert.equal(sourceDomain({ lg: 'www.NPR.org' }), 'npr.org');
-  assert.equal(sourceDomain({ s: 'Bloomberg Politics', u: 'https://news.google.com/rss/articles/x' }), 'bloomberg.com');
-  assert.equal(sourceDomain({ s: 'DW' }), 'dw.com');
-  assert.equal(sourceDomain({ s: 'Obscure Daily', u: 'https://news.google.com/x' }), '');
-  assert.equal(sourceDomain({ s: 'X', lg: 'a.com/x"onerror=1' }), '');
-  assert.match(sourceLogo({ s: '<b>Hi', lg: 'npr.org' }), /^<span class="lg" aria-hidden="true">&lt;<img src="https:\/\/www\.google\.com\/s2\/favicons\?domain=npr\.org/);
-});
+
+// The source-logo checks that used to live here moved to logos.test.mjs when the logo code was rewritten (logoDomain / logoUrl).

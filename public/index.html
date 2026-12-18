@@ -31,10 +31,11 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/brief.css">
+<link rel="stylesheet" href="/home.css">
 <script src="/config.js"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://binglesignal.com/#org","name":"BingleSignal","url":"https://binglesignal.com/","logo":"https://binglesignal.com/icons/icon-512.png","email":"support@binglesignal.com","sameAs":["https://www.linkedin.com/company/binglesignal/"]},{"@type":"WebSite","@id":"https://binglesignal.com/#site","url":"https://binglesignal.com/","name":"BingleSignal","description":"A personalised 15-minute executive briefing for professionals.","publisher":{"@id":"https://binglesignal.com/#org"}}]}</script>
 </head>
-<body>
+<body class="np">
 <div id="bn" class="bn" hidden></div>
 <div id="home">
 <header class="top"><div class="wrap bar">
@@ -43,16 +44,20 @@
 <button class="tgl" id="tgl" type="button" aria-label="Switch to light mode" title="Light or dark">☀</button>
 </div></header>
 <main class="wrap" id="main">
+<div class="np-strip"><span class="np-date" id="dt"></span><span class="np-name" id="np-ed">The Daily Edition</span><span class="np-upd" id="ed"></span></div>
 <section class="lp-hero"><div class="hero"><div>
-<div class="eyebrow"><span id="gm">Good day</span> · <span id="dt"></span><span id="ed"></span></div>
+<div class="eyebrow"><span id="gm">Good day</span></div>
 <h1 class="serif">The executive briefing that ends.</h1>
 <p class="tag">Tell BingleSignal your role and the decisions you make. It reads the news, ranks it for you and hands back a brief that fits 5, 15 or 30 minutes. Every story links to its original source.</p>
 <p class="tag tg" id="tg"></p>
 <div class="cta" id="cta"></div>
 </div></div>
-<aside class="lp-pre" aria-label="Example of a brief"><div class="lp-pre-head"><span data-ic="clock" data-size="16"></span><span>Example brief</span><div class="seg" role="group" aria-label="Example length"><button type="button" data-lp="5" aria-pressed="false">5 min</button><button type="button" data-lp="15" aria-pressed="true">15 min</button><button type="button" data-lp="30" aria-pressed="false">30 min</button></div></div>
-<div class="lp-pre-body"><div class="lp-ring" id="lp-ring" role="img" aria-label="Time ring of an example brief"></div><ol class="lp-list" id="lp-list"></ol></div>
-<p class="lp-pre-foot">An illustration with sample stories. Your brief is built from today’s news, your role and your decisions.</p></aside></section>
+<figure class="tour" id="tour" aria-label="A quick tour of BingleSignal: Featured, Read and Watch">
+<div class="tr-tabs" role="group" aria-label="Tour scenes"><button type="button" data-scene aria-pressed="true">Featured<i></i></button><button type="button" data-scene aria-pressed="false">Read<i></i></button><button type="button" data-scene aria-pressed="false">Watch<i></i></button><button type="button" class="tr-playbtn" data-tour-play aria-label="Pause the tour" title="Pause"></button></div>
+<div class="tr-stage" aria-hidden="true"></div>
+<ul class="tr-fallback"><li><b>Featured</b>A finite brief sized to 5, 15 or 30 minutes, with a time ring and a run of show.</li><li><b>Read</b>Your ranked reading list, with search and a summary for every story.</li><li><b>Watch</b>Video picks with a note on what each one covers and why it matters.</li></ul>
+<p class="sr">Three short scenes play in a loop. Featured: the 5, 15 and 30 minute buttons redraw the time ring and the list of stories, then a story is opened and marked done. Read: stories slide in, a search is typed and the list narrows. Watch: a video pick shows why it matters and starts to play.</p>
+<figcaption>Sample stories from fictional publishers. Your brief is built from today’s news, your role and your decisions.</figcaption></figure></section>
 <section class="lp-trust" aria-label="Why BingleSignal">
 <div><span data-ic="clock" data-size="20"></span><span><b>Finite by design</b>A brief with an end, sized to the time you have.</span></div>
 <div><span data-ic="target" data-size="20"></span><span><b>Ranked for your role</b>Your decisions, region and watchlist shape every pick.</span></div>
@@ -96,6 +101,7 @@
 <noscript><p style="padding:24px">BingleSignal needs JavaScript to build your personal briefing. The latest headlines are listed on this page.</p></noscript>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/landing.js"></script>
+<script type="module" src="/tour.js"></script>
 <script type="module" src="/premium.js"></script>
 <script type="module" src="/chrome.js"></script>
 </body>

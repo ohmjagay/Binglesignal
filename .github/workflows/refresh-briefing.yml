@@ -1,6 +1,7 @@
 name: Refresh briefing
 
-# Publishes the full story pool (with DeepSeek summaries) to Supabase, automatically every 6 hours (and on demand: Actions -> Refresh briefing -> Run workflow).
+# Publishes the full story pool (with DeepSeek summaries) to Supabase, automatically every 3 hours, plus one run just before the US morning and evening briefs
+# (and on demand: Actions -> Refresh briefing -> Run workflow).
 # If this stops running, the briefing goes stale: the site keeps showing old stories. The Site health workflow checks for that too.
 # IMPORTANT: this file MUST live at  .github/workflows/refresh-briefing.yml
 # (inside a folder called "workflows"). GitHub ignores it anywhere else.
@@ -8,6 +9,9 @@ name: Refresh briefing
 on:
   schedule:
     - cron: '7 */3 * * *'
+    # 10:37 and 21:37 UTC: 5:37 AM / 4:37 PM US Eastern in winter, 6:37 AM / 5:37 PM in summer. This puts a fresh pool in place before the default
+    # 7:00 AM and 6:00 PM briefs are built. (Workflows queue behind each other, see "concurrency" below, so an overlap is harmless.)
+    - cron: '37 10,21 * * *'
   workflow_dispatch:
 
 permissions:
